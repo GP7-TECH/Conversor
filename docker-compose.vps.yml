@@ -1,0 +1,16 @@
+# So' na VPS: vai para /opt/gp7-conversor/docker-compose.override.yml, que o
+# 'docker compose up' le sozinho. Liga a API a' rede do banco (infra/gp7-db).
+#
+# Banco: gp7, usuario gp7_conversor (senha em /opt/gp7-db/secrets/gp7_conversor_password),
+# schema proprio 'conversor' (search_path do usuario) - nao mistura com public.t_* dos bots.
+#   DB_URI=postgresql+psycopg2://gp7_conversor:<senha>@gp7-postgres:5432/gp7
+services:
+  conversor-api:
+    networks:
+      - default      # o proxy (Caddy) chega por aqui
+      - gp7_db
+
+networks:
+  gp7_db:
+    external: true
+    name: gp7_db_net

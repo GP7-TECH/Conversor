@@ -1,0 +1,11 @@
+<Shell
+    x:Class="ConversorDesktop.AppShell"
+    xmlns:local="clr-namespace:ConversorDesktop"
+    Title="Conversor GP7">
+
+    <ShellContent
+        Title="Conversor"
+        ContentTemplate="{DataTemplate local:MainPage}"
+        Route="MainPage" />
+
+</Shell>

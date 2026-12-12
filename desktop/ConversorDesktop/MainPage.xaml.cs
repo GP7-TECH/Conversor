@@ -1,0 +1,728 @@
+using System.Collections.Concurrent;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace ConversorDesktop;
+
+public partial class MainPage : ContentPage
+{
+    private const long MaxFileSize = 50 * 1024 * 1024;
+    private const string ApiUrlPreference = "conversor.api_url";
+    private const string FoldersPreference = "conversor.watched_folders";
+    private const string ProcessedFilesPreference = "conversor.processed_files";
+    private static readonly TimeSpan QuietPeriod = TimeSpan.FromSeconds(2);
+    // Paleta do site GP7 (ver Resources/Styles/Colors.xaml).
+    private static readonly Color InkColor = Color.FromArgb("#1E293B");
+    private static readonly Color MutedColor = Color.FromArgb("#64748B");
+    private static readonly Color SuccessColor = Color.FromArgb("#15803D");
+    private static readonly Color ErrorColor = Color.FromArgb("#B91C1C");
+    private static readonly Brush StopBrush = new SolidColorBrush(Color.FromArgb("#1E293B"));
+    private readonly List<string> _watchedFolders = [];
+    private readonly List<FileSystemWatcher> _watchers = [];
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _pendingUploads =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, byte> _uploadingFiles =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _uploadGate = new(1, 1);
+    private readonly Dictionary<string, string> _processedFiles = new(StringComparer.OrdinalIgnoreCase);
+    private CancellationTokenSource? _monitorCancellation;
+    private bool _initialized;
+    private bool _isMonitoring;
+
+    public MainPage()
+    {
+        InitializeComponent();
+    }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        if (_initialized)
+            return;
+
+        _initialized = true;
+        ApiUrlEntry.Text = Preferences.Default.Get(ApiUrlPreference, string.Empty);
+        LoadWatchedFolders();
+        LoadProcessedFiles();
+        try
+        {
+            ApiKeyEntry.Text = await SecureStorage.Default.GetAsync("conversor.api_key") ?? string.Empty;
+        }
+        catch (Exception)
+        {
+            SetStatus("Não foi possível acessar o cofre seguro do Windows. Verifique a configuração local.");
+        }
+
+        RenderWatchedFolders();
+        if (_watchedFolders.Count > 0 && HasConnectionSettings())
+            StartMonitoring();
+        else
+            UpdateMonitorStatus();
+    }
+
+    private async void OnSaveSettingsClicked(object? sender, EventArgs e)
+    {
+        if (!TryGetEndpoint(out var endpoint, out var error))
+        {
+            SetConnectionStatus(error, ErrorColor);
+            return;
+        }
+
+        var apiKey = ApiKeyEntry.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            SetConnectionStatus("Informe a chave de acesso.", ErrorColor);
+            return;
+        }
+
+        try
+        {
+            Preferences.Default.Set(ApiUrlPreference, endpoint);
+            await SecureStorage.Default.SetAsync("conversor.api_key", apiKey);
+            ApiUrlEntry.Text = endpoint;
+        }
+        catch (Exception)
+        {
+            SetConnectionStatus("Não foi possível salvar as configurações no Windows.", ErrorColor);
+            return;
+        }
+
+        SaveSettingsButton.IsEnabled = false;
+        SetConnectionStatus("Conexão salva. Testando a chave no serviço...", MutedColor);
+        try
+        {
+            var (ok, message) = await VerifyConnectionAsync(endpoint, apiKey);
+            SetConnectionStatus(message, ok ? SuccessColor : ErrorColor);
+            SetStatus(ok ? "Conexão com o serviço confirmada." : message);
+        }
+        finally
+        {
+            SaveSettingsButton.IsEnabled = true;
+        }
+
+        if (_watchedFolders.Count > 0 && !_isMonitoring)
+            StartMonitoring();
+    }
+
+    private static async Task<(bool Ok, string Message)> VerifyConnectionAsync(string endpoint, string apiKey)
+    {
+        var verifyUrl = $"{BaseUrlFromEndpoint(endpoint)}/verificar";
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            using var request = new HttpRequestMessage(HttpMethod.Get, verifyUrl);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            using var response = await client.SendAsync(request);
+            if (response.IsSuccessStatusCode)
+                return (true, "Conexão salva e chave aceita pelo serviço.");
+
+            var body = await response.Content.ReadAsStringAsync();
+            return (int)response.StatusCode switch
+            {
+                401 => (false, "Conexão salva, mas o serviço recusou a chave (inválida ou revogada)."),
+                404 => (false, "Conexão salva, mas o endereço não é do serviço Conversor. Confira a URL."),
+                _ => (false, $"Conexão salva, mas o serviço respondeu {(int)response.StatusCode}: {ReadApiError(body)}")
+            };
+        }
+        catch (TaskCanceledException)
+        {
+            return (false, "Conexão salva, mas o serviço não respondeu a tempo.");
+        }
+        catch (HttpRequestException)
+        {
+            return (false, "Conexão salva, mas não foi possível alcançar o serviço. Verifique a URL e a rede.");
+        }
+    }
+
+    private async void OnOpenPanelClicked(object? sender, EventArgs e)
+    {
+        if (!TryGetEndpoint(out var endpoint, out var error))
+        {
+            SetConnectionStatus("Informe a URL de gravação para abrir o painel.", ErrorColor);
+            return;
+        }
+
+        try
+        {
+            await Launcher.Default.OpenAsync(new Uri($"{BaseUrlFromEndpoint(endpoint)}/painel"));
+        }
+        catch (Exception)
+        {
+            SetConnectionStatus("Não foi possível abrir o navegador.", ErrorColor);
+        }
+    }
+
+    private async void OnAddFolderClicked(object? sender, EventArgs e)
+    {
+#if WINDOWS
+        try
+        {
+            var mauiWindow = Application.Current?.Windows.FirstOrDefault();
+            if (mauiWindow?.Handler?.PlatformView is not Microsoft.UI.Xaml.Window nativeWindow)
+            {
+                SetStatus("Não foi possível abrir o seletor de pastas do Windows.");
+                return;
+            }
+
+            var picker = new Windows.Storage.Pickers.FolderPicker();
+            picker.FileTypeFilter.Add("*");
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(nativeWindow);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+            var folder = await picker.PickSingleFolderAsync();
+            if (folder is null)
+                return;
+
+            var fullPath = Path.GetFullPath(folder.Path);
+            if (_watchedFolders.Contains(fullPath, StringComparer.OrdinalIgnoreCase))
+            {
+                SetStatus("Essa pasta já está na lista de monitoramento.");
+                return;
+            }
+
+            _watchedFolders.Add(fullPath);
+            SaveWatchedFolders();
+            RenderWatchedFolders();
+            SetStatus($"Pasta adicionada: {fullPath}");
+            if (_isMonitoring)
+                AddWatcher(fullPath);
+            else if (HasConnectionSettings())
+                StartMonitoring();
+            else
+                UpdateMonitorStatus();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            SetStatus("O Windows não permitiu acessar essa pasta.");
+        }
+        catch (IOException)
+        {
+            SetStatus("Não foi possível acessar a pasta selecionada.");
+        }
+#else
+        await DisplayAlert("Indisponível", "A seleção de pastas está disponível na versão Windows.", "OK");
+#endif
+    }
+
+    private void OnMonitorToggleClicked(object? sender, EventArgs e)
+    {
+        if (_isMonitoring)
+        {
+            StopMonitoring();
+            SetStatus("Monitoramento pausado.");
+            return;
+        }
+
+        if (_watchedFolders.Count == 0)
+        {
+            SetStatus("Adicione pelo menos uma pasta para monitorar.");
+            return;
+        }
+
+        if (!HasConnectionSettings())
+        {
+            SetStatus("Informe e salve a URL e a chave antes de monitorar.");
+            return;
+        }
+
+        StartMonitoring();
+    }
+
+    private void OnRemoveWatchedFolderClicked(object? sender, EventArgs e)
+    {
+        if (sender is not Button { CommandParameter: string folder })
+            return;
+
+        _watchedFolders.RemoveAll(path => string.Equals(path, folder, StringComparison.OrdinalIgnoreCase));
+        SaveWatchedFolders();
+        StopMonitoring();
+        RenderWatchedFolders();
+        if (_watchedFolders.Count > 0 && HasConnectionSettings())
+            StartMonitoring();
+        else
+            UpdateMonitorStatus();
+
+        SetStatus("Pasta removida da lista de monitoramento.");
+    }
+
+    private void StartMonitoring()
+    {
+        if (_isMonitoring)
+            return;
+        if (!HasConnectionSettings())
+        {
+            UpdateMonitorStatus();
+            return;
+        }
+
+        _isMonitoring = true;
+        _monitorCancellation = new CancellationTokenSource();
+        foreach (var folder in _watchedFolders.ToArray())
+            AddWatcher(folder);
+
+        UpdateMonitorStatus();
+        _ = ScanFoldersAsync(_monitorCancellation.Token);
+        _ = RunPeriodicScanAsync(_monitorCancellation.Token);
+    }
+
+    private void StopMonitoring()
+    {
+        if (!_isMonitoring)
+            return;
+
+        _isMonitoring = false;
+        _monitorCancellation?.Cancel();
+        _monitorCancellation?.Dispose();
+        _monitorCancellation = null;
+        foreach (var watcher in _watchers)
+            watcher.Dispose();
+        _watchers.Clear();
+        foreach (var pending in _pendingUploads.Values)
+            pending.Cancel();
+
+        UpdateMonitorStatus();
+    }
+
+    private void AddWatcher(string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            SetMonitorStatus($"Pasta indisponível: {folder}");
+            return;
+        }
+
+        try
+        {
+            var watcher = new FileSystemWatcher(folder)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size
+            };
+            watcher.Created += OnFileChanged;
+            watcher.Changed += OnFileChanged;
+            watcher.Renamed += OnFileRenamed;
+            watcher.Error += OnWatcherError;
+            watcher.EnableRaisingEvents = true;
+            _watchers.Add(watcher);
+            QueueFilesInFolder(folder);
+        }
+        catch (IOException)
+        {
+            SetMonitorStatus($"Não foi possível iniciar o monitoramento de: {folder}");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            SetMonitorStatus($"Sem permissão para monitorar: {folder}");
+        }
+    }
+
+    private void OnFileChanged(object sender, FileSystemEventArgs e) => QueueUpload(e.FullPath);
+
+    private void OnFileRenamed(object sender, RenamedEventArgs e) => QueueUpload(e.FullPath);
+
+    private void OnWatcherError(object sender, ErrorEventArgs e)
+    {
+        SetStatus("O monitor de arquivos foi reiniciado; a verificação periódica tentará recuperar alterações.");
+    }
+
+    private async Task RunPeriodicScanAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+                await ScanFoldersAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task ScanFoldersAsync(CancellationToken cancellationToken)
+    {
+        foreach (var folder in _watchedFolders.ToArray())
+        {
+            if (cancellationToken.IsCancellationRequested)
+                return;
+
+            QueueFilesInFolder(folder);
+            await Task.Yield();
+        }
+    }
+
+    private void QueueFilesInFolder(string folder)
+    {
+        if (!Directory.Exists(folder))
+            return;
+
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+                QueueUpload(file);
+        }
+        catch (IOException)
+        {
+            SetStatus($"Não foi possível verificar todos os arquivos em: {folder}");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            SetStatus($"Sem permissão para ler todos os arquivos em: {folder}");
+        }
+    }
+
+    private void QueueUpload(string path)
+    {
+        if (!_isMonitoring || !IsSupported(path) || !File.Exists(path))
+            return;
+
+        var cancellation = new CancellationTokenSource();
+        _pendingUploads.AddOrUpdate(
+            path,
+            cancellation,
+            (_, previous) =>
+            {
+                previous.Cancel();
+                return cancellation;
+            });
+        _ = ProcessAfterQuietPeriodAsync(path, cancellation);
+    }
+
+    private async Task ProcessAfterQuietPeriodAsync(string path, CancellationTokenSource cancellation)
+    {
+        try
+        {
+            await Task.Delay(QuietPeriod, cancellation.Token);
+            if (_pendingUploads.TryGetValue(path, out var current)
+                && ReferenceEquals(current, cancellation)
+                && _uploadingFiles.TryAdd(path, 0))
+            {
+                try
+                {
+                    await UploadIfChangedAsync(path, cancellation.Token);
+                }
+                finally
+                {
+                    _uploadingFiles.TryRemove(path, out _);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            if (_pendingUploads.TryGetValue(path, out var current)
+                && ReferenceEquals(current, cancellation))
+            {
+                _pendingUploads.TryRemove(path, out _);
+            }
+            cancellation.Dispose();
+        }
+    }
+
+    private async Task UploadIfChangedAsync(string path, CancellationToken cancellationToken)
+    {
+        await _uploadGate.WaitAsync(cancellationToken);
+        try
+        {
+            var fileInfo = new FileInfo(path);
+            if (!fileInfo.Exists || fileInfo.Length == 0 || fileInfo.Length > MaxFileSize)
+                return;
+
+            var fingerprint = $"{fileInfo.Length}:{fileInfo.LastWriteTimeUtc.Ticks}";
+            if (_processedFiles.TryGetValue(path, out var previousFingerprint)
+                && previousFingerprint == fingerprint)
+            {
+                return;
+            }
+
+            if (!TryGetEndpoint(out var endpoint, out var error))
+            {
+                SetStatus(error);
+                return;
+            }
+
+            var apiKey = ApiKeyEntry.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                SetStatus("Informe a chave de acesso para continuar monitorando.");
+                return;
+            }
+
+            SetStatus($"Enviando {fileInfo.Name}...");
+            SetBusy(true);
+            await using var fileStream = new FileStream(
+                path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var memoryStream = new MemoryStream();
+            await fileStream.CopyToAsync(memoryStream, cancellationToken);
+            if (memoryStream.Length == 0 || memoryStream.Length > MaxFileSize)
+                return;
+
+            var destinationGroup = Path.GetFileName(Path.GetDirectoryName(path));
+            if (string.IsNullOrWhiteSpace(destinationGroup))
+                destinationGroup = Path.GetFileNameWithoutExtension(path);
+
+            var payload = new IngestRequest(
+                fileInfo.Name,
+                destinationGroup,
+                Convert.ToBase64String(memoryStream.ToArray()));
+            using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+            {
+                Content = JsonContent.Create(payload)
+            };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+
+            using var response = await client.SendAsync(request, cancellationToken);
+            var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                SetStatus($"Falha ao gravar {fileInfo.Name}: API {(int)response.StatusCode}: {ReadApiError(responseBody)}");
+                return;
+            }
+
+            using var document = JsonDocument.Parse(responseBody);
+            var root = document.RootElement;
+            var table = root.GetProperty("tabela_destino").GetString() ?? "(não informada)";
+            var rowCount = root.GetProperty("linhas_processadas").ToString();
+            _processedFiles[path] = fingerprint;
+            SaveProcessedFiles();
+            SetStatus($"{fileInfo.Name}: {rowCount} linhas gravadas em {table}.");
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            SetStatus($"O envio de {Path.GetFileName(path)} excedeu o tempo limite; será tentado novamente.");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (HttpRequestException)
+        {
+            SetStatus("Não foi possível conectar ao serviço. Verifique a URL e a rede.");
+        }
+        catch (IOException)
+        {
+            SetStatus($"Não foi possível ler {Path.GetFileName(path)}; será tentado novamente.");
+        }
+        catch (JsonException)
+        {
+            SetStatus("A API respondeu em um formato inesperado. Consulte os logs do serviço.");
+        }
+        catch (InvalidOperationException)
+        {
+            SetStatus("A API respondeu em um formato inesperado. Consulte os logs do serviço.");
+        }
+        finally
+        {
+            SetBusy(false);
+            _uploadGate.Release();
+        }
+    }
+
+    private void LoadWatchedFolders()
+    {
+        var json = Preferences.Default.Get(FoldersPreference, "[]");
+        try
+        {
+            _watchedFolders.AddRange(
+                JsonSerializer.Deserialize<List<string>>(json)?
+                    .Where(Directory.Exists)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                ?? []);
+        }
+        catch (JsonException)
+        {
+            SetStatus("A lista de pastas salva não pôde ser lida. Adicione as pastas novamente.");
+        }
+    }
+
+    private void SaveWatchedFolders() =>
+        Preferences.Default.Set(FoldersPreference, JsonSerializer.Serialize(_watchedFolders));
+
+    private void LoadProcessedFiles()
+    {
+        var json = Preferences.Default.Get(ProcessedFilesPreference, "{}");
+        try
+        {
+            var saved = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+            if (saved is not null)
+            {
+                foreach (var entry in saved)
+                    _processedFiles[entry.Key] = entry.Value;
+            }
+        }
+        catch (JsonException)
+        {
+            SetStatus("O histórico local de arquivos não pôde ser lido; os arquivos poderão ser enviados novamente.");
+        }
+    }
+
+    private void SaveProcessedFiles() =>
+        Preferences.Default.Set(ProcessedFilesPreference, JsonSerializer.Serialize(_processedFiles));
+
+    private void RenderWatchedFolders()
+    {
+        WatchedFoldersLayout.Children.Clear();
+        if (_watchedFolders.Count == 0)
+        {
+            WatchedFoldersLayout.Children.Add(new Label
+            {
+                Text = "Nenhuma pasta selecionada.",
+                FontFamily = "SoraRegular",
+                FontSize = 13,
+                TextColor = MutedColor
+            });
+            return;
+        }
+
+        foreach (var folder in _watchedFolders)
+        {
+            var row = new Grid
+            {
+                Padding = new Thickness(14, 8),
+                BackgroundColor = Color.FromArgb("#F6F9FE"),
+                ColumnDefinitions =
+                {
+                    new ColumnDefinition(GridLength.Star),
+                    new ColumnDefinition(GridLength.Auto)
+                },
+                ColumnSpacing = 10
+            };
+            row.Add(new Label
+            {
+                Text = folder,
+                FontFamily = "SoraRegular",
+                FontSize = 12,
+                TextColor = InkColor,
+                VerticalTextAlignment = TextAlignment.Center,
+                LineBreakMode = LineBreakMode.MiddleTruncation
+            });
+
+            var removeButton = new Button
+            {
+                Text = "Remover",
+                CommandParameter = folder,
+                Padding = new Thickness(12, 6),
+                FontSize = 12,
+                FontFamily = "SoraSemiBold",
+                BackgroundColor = Color.FromArgb("#FEF2F2"),
+                TextColor = ErrorColor,
+                CornerRadius = 8
+            };
+            removeButton.Clicked += OnRemoveWatchedFolderClicked;
+            row.Add(removeButton, 1);
+            WatchedFoldersLayout.Children.Add(new Border
+            {
+                Content = row,
+                Padding = 0,
+                Stroke = Color.FromArgb("#E2E8F0"),
+                StrokeThickness = 1,
+                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 }
+            });
+        }
+    }
+
+    private bool HasConnectionSettings() =>
+        !string.IsNullOrWhiteSpace(ApiUrlEntry.Text)
+        && !string.IsNullOrWhiteSpace(ApiKeyEntry.Text);
+
+    private void UpdateMonitorStatus()
+    {
+        if (_isMonitoring)
+        {
+            MonitorToggleButton.Text = "Parar monitoramento";
+            MonitorToggleButton.Background = StopBrush;
+            HeaderStatusLabel.Text = "Monitorando";
+            HeaderStatusPill.BackgroundColor = Color.FromArgb("#22C55E");
+            SetMonitorStatus($"Monitorando {_watchedFolders.Count} pasta(s), incluindo subpastas.");
+        }
+        else
+        {
+            MonitorToggleButton.Text = "Iniciar monitoramento";
+            if (Resources.TryGetValue("GradBtn", out var gradient) && gradient is Brush brush)
+                MonitorToggleButton.Background = brush;
+            HeaderStatusLabel.Text = "Pausado";
+            HeaderStatusPill.BackgroundColor = Color.FromArgb("#26FFFFFF");
+            SetMonitorStatus("Monitoramento pausado.");
+        }
+    }
+
+    private void SetMonitorStatus(string message) =>
+        MainThread.BeginInvokeOnMainThread(() => MonitorStatusLabel.Text = message);
+
+    private void SetStatus(string message) =>
+        MainThread.BeginInvokeOnMainThread(() => StatusLabel.Text = message);
+
+    private void SetConnectionStatus(string message, Color color) =>
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            ConnectionStatusLabel.Text = message;
+            ConnectionStatusLabel.TextColor = color;
+        });
+
+    private void SetBusy(bool busy) =>
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            BusyIndicator.IsVisible = busy;
+            BusyIndicator.IsRunning = busy;
+        });
+
+    private static string BaseUrlFromEndpoint(string endpoint) =>
+        endpoint.EndsWith("/ingest", StringComparison.OrdinalIgnoreCase)
+            ? endpoint[..^"/ingest".Length]
+            : endpoint.TrimEnd('/');
+
+    private bool TryGetEndpoint(out string endpoint, out string error)
+    {
+        endpoint = string.Empty;
+        error = string.Empty;
+        var value = ApiUrlEntry.Text?.Trim().TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(value)
+            || !Uri.TryCreate(value, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            error = "Informe uma URL HTTP ou HTTPS válida para o serviço.";
+            return false;
+        }
+
+        if (uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback)
+        {
+            error = "Use HTTPS para enviar a chave de acesso a um serviço remoto.";
+            return false;
+        }
+
+        endpoint = value.EndsWith("/ingest", StringComparison.OrdinalIgnoreCase)
+            ? value
+            : $"{value}/ingest";
+        return true;
+    }
+
+    private static bool IsSupported(string fileName) =>
+        new[] { ".csv", ".xlsx", ".xls", ".xlsm", ".xlsb" }
+            .Contains(Path.GetExtension(fileName), StringComparer.OrdinalIgnoreCase);
+
+    private static string ReadApiError(string responseBody)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(responseBody);
+            if (document.RootElement.TryGetProperty("detail", out var detail)
+                && detail.ValueKind == JsonValueKind.String)
+            {
+                return detail.GetString() ?? "Falha informada pela API.";
+            }
+        }
+        catch (JsonException)
+        {
+            return "Falha informada pela API.";
+        }
+
+        return "Falha informada pela API.";
+    }
+
+    private sealed record IngestRequest(
+        [property: JsonPropertyName("nome_arquivo")] string FileName,
+        [property: JsonPropertyName("pasta_destino")] string DestinationGroup,
+        [property: JsonPropertyName("conteudo_base64")] string ContentBase64);
+}
