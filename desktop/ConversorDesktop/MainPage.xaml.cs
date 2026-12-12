@@ -478,7 +478,19 @@ public partial class MainPage : ContentPage
             var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                SetStatus($"Falha ao gravar {fileInfo.Name}: API {(int)response.StatusCode}: {ReadApiError(responseBody)}");
+                var statusCode = (int)response.StatusCode;
+                // 413/422: o problema é o próprio arquivo (corrompido, formato inválido, grande demais).
+                // Reenviar o mesmo conteúdo a cada minuto não adianta: só tenta de novo quando ele mudar.
+                // 401, 409, 503 e 5xx são do serviço ou da chave e continuam sendo tentados.
+                var permanent = statusCode is 413 or 422;
+                if (permanent)
+                {
+                    _processedFiles[path] = fingerprint;
+                    SaveProcessedFiles();
+                }
+
+                SetStatus($"Falha ao gravar {fileInfo.Name} ({statusCode}): {ReadApiError(responseBody)}"
+                    + (permanent ? " Será enviado de novo quando o arquivo for alterado." : " Nova tentativa em instantes."));
                 return;
             }
 
@@ -698,9 +710,18 @@ public partial class MainPage : ContentPage
         return true;
     }
 
-    private static bool IsSupported(string fileName) =>
-        new[] { ".csv", ".xlsx", ".xls", ".xlsm", ".xlsb" }
-            .Contains(Path.GetExtension(fileName), StringComparer.OrdinalIgnoreCase);
+    private static bool IsSupported(string path)
+    {
+        var name = Path.GetFileName(path);
+        // "~$planilha.xlsx" é o arquivo de bloqueio que o Excel cria enquanto a planilha está aberta;
+        // ".~lock" é o do LibreOffice. Não são dados e o servidor sempre os recusaria.
+        if (name.StartsWith("~$", StringComparison.Ordinal)
+            || name.StartsWith(".", StringComparison.Ordinal))
+            return false;
+
+        return new[] { ".csv", ".xlsx", ".xls", ".xlsm", ".xlsb" }
+            .Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase);
+    }
 
     private static string ReadApiError(string responseBody)
     {

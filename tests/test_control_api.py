@@ -139,3 +139,61 @@ def test_ingest_uses_existing_pipeline_and_destination_group(monkeypatch, tmp_pa
     }
     assert processed[0].parent.name == "d_02.02.53"
     assert control._state["ingest_running"] is False
+
+
+def test_motivo_falha_esconde_caminho_do_servidor(tmp_path):
+    caminho = tmp_path / "conversor_api_uploads" / "pasta" / "ruim.xlsx"
+    msg = f"Falha ao ler Excel ({caminho}): calamine error: invalid Zip archive"
+    motivo = control._motivo_falha(msg, caminho)
+    assert str(tmp_path) not in motivo
+    assert "ruim.xlsx" in motivo and "invalid Zip archive" in motivo
+    assert control._motivo_falha("Falha (/tmp/x/y.csv): erro", caminho) == "Falha: erro"
+    assert control._motivo_falha(None, caminho) == ""
+
+
+def test_ingest_apaga_upload_e_devolve_motivo(monkeypatch, tmp_path):
+    monkeypatch.setenv("CONVERSOR_API_KEY", "expected")
+    monkeypatch.setattr(control, "chaves", _ChavesFalsas())
+    monkeypatch.setattr(control.tempfile, "gettempdir", lambda: str(tmp_path))
+    caminhos = []
+
+    class R:
+        def mappings(self):
+            return self
+
+        def first(self):
+            return {"tabela_destino": None, "status": "ERRO", "linhas_processadas": 0,
+                    "mensagem_erro": f"Falha ao ler ({caminhos[0]}): arquivo corrompido"}
+
+    class Conn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def execute(self, *_a):
+            return R()
+
+    class Eng:
+        def connect(self):
+            return Conn()
+
+        def dispose(self):
+            pass
+
+    monkeypatch.setattr(control.C, "DatabaseManager", lambda _u: type("D", (), {"engine": Eng()})())
+
+    class Ing:
+        def __init__(self, _db):
+            pass
+
+        def processar_arquivo(self, path):
+            caminhos.append(path)
+
+    monkeypatch.setattr(control.C, "IngestionEngine", Ing)
+    with pytest.raises(HTTPException) as erro:
+        control.ingest(_payload(), authorization="Bearer expected")
+    assert erro.value.status_code == 422
+    assert "arquivo corrompido" in erro.value.detail and str(tmp_path) not in erro.value.detail
+    assert not Path(caminhos[0]).exists()

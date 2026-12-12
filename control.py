@@ -253,6 +253,17 @@ def status():
     }
 
 
+def _motivo_falha(mensagem: str | None, caminho: Path) -> str:
+    """Motivo da falha para o usuário do app, sem caminhos internos do servidor."""
+    if not mensagem:
+        return ""
+    texto = str(mensagem).replace(str(caminho), caminho.name).replace(str(caminho.parent), "")
+    texto = re.sub(r"\s*\(/tmp/[^)]*\)", "", texto)
+    texto = re.sub(r"/tmp/\S+", "", texto)
+    texto = " ".join(texto.split())
+    return texto[:300]
+
+
 @app.post("/ingest")
 def ingest(
     payload: IngestRequest,
@@ -289,8 +300,8 @@ def ingest(
         _state["ingest_running"] = True
 
     db = None
+    caminho = Path(tempfile.gettempdir()) / "conversor_api_uploads" / pasta_destino / nome_arquivo
     try:
-        caminho = Path(tempfile.gettempdir()) / "conversor_api_uploads" / pasta_destino / nome_arquivo
         caminho.parent.mkdir(parents=True, exist_ok=True)
         caminho.write_bytes(conteudo)
         os.utime(caminho, None)
@@ -301,16 +312,18 @@ def ingest(
         with db.engine.connect() as conn:
             registro = conn.execute(
                 text(
-                    "SELECT tabela_destino, status, linhas_processadas "
+                    "SELECT tabela_destino, status, linhas_processadas, mensagem_erro "
                     "FROM tb_controle_arquivos WHERE caminho_arquivo = :caminho"
                 ),
                 {"caminho": caminho_absoluto},
             ).mappings().first()
 
         if not registro or not (registro["status"] or "").upper().startswith("SUCESSO"):
+            motivo = _motivo_falha(registro["mensagem_erro"] if registro else None, caminho)
             raise HTTPException(
                 status_code=422,
-                detail="O arquivo não foi gravado. Consulte os logs do serviço Conversor.",
+                detail=f"O arquivo não foi gravado: {motivo}" if motivo
+                else "O arquivo não foi gravado. Consulte os logs do serviço Conversor.",
             )
         return {
             "ok": True,
@@ -329,6 +342,11 @@ def ingest(
     finally:
         if db is not None:
             db.engine.dispose()
+        # O resultado já está em tb_controle_arquivos: a cópia temporária não é mais usada.
+        try:
+            caminho.unlink(missing_ok=True)
+        except OSError:
+            _logger.warning("Não foi possível apagar o upload temporário %s", caminho)
         with _lock:
             _state["ingest_running"] = False
 
