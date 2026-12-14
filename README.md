@@ -23,6 +23,11 @@ docker compose up -d --build
   mesmo `IngestionEngine` do monitor de pastas: tabela `t_<pasta>`, mesmas regras
   de tipagem, rastreio, metadados e idempotência.
 - `GET /verificar` confere a chave sem gravar (o app usa ao salvar a conexão).
+- `GET /modelo-pastas` (mesma chave) devolve um .zip com uma pasta por base lida pelo GP7
+  (`t_bees_force`, `t_loja_ideal`, `t_resumo_tasks`...), cada uma com `LEIA-ME.txt` e
+  `.MODELO - <arquivo>` com as colunas atuais da tabela (`modelo_pastas.py`). O botão
+  **Baixar modelo de pastas** do app extrai na pasta escolhida; os modelos começam com "."
+  e o app não os envia.
 - `/admin/*`, `/status`, `/anomalias` e `/rescan` exigem o token de administrador.
 - `CONVERSOR_PUBLIC_URL` define o endereço mostrado no painel (ex.:
   `https://conversor.gp7distribuidora.io`). `CONVERSOR_API_KEY`, se definido,

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.IO.Compression;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -156,41 +157,20 @@ public partial class MainPage : ContentPage
 
     private async void OnAddFolderClicked(object? sender, EventArgs e)
     {
-#if WINDOWS
         try
         {
-            var mauiWindow = Application.Current?.Windows.FirstOrDefault();
-            if (mauiWindow?.Handler?.PlatformView is not Microsoft.UI.Xaml.Window nativeWindow)
-            {
-                SetStatus("Não foi possível abrir o seletor de pastas do Windows.");
-                return;
-            }
-
-            var picker = new Windows.Storage.Pickers.FolderPicker();
-            picker.FileTypeFilter.Add("*");
-            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(nativeWindow);
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
-            var folder = await picker.PickSingleFolderAsync();
-            if (folder is null)
+            var fullPath = await PickFolderAsync();
+            if (fullPath is null)
                 return;
 
-            var fullPath = Path.GetFullPath(folder.Path);
             if (_watchedFolders.Contains(fullPath, StringComparer.OrdinalIgnoreCase))
             {
                 SetStatus("Essa pasta já está na lista de monitoramento.");
                 return;
             }
 
-            _watchedFolders.Add(fullPath);
-            SaveWatchedFolders();
-            RenderWatchedFolders();
+            AddWatchedFolder(fullPath);
             SetStatus($"Pasta adicionada: {fullPath}");
-            if (_isMonitoring)
-                AddWatcher(fullPath);
-            else if (HasConnectionSettings())
-                StartMonitoring();
-            else
-                UpdateMonitorStatus();
         }
         catch (UnauthorizedAccessException)
         {
@@ -200,9 +180,181 @@ public partial class MainPage : ContentPage
         {
             SetStatus("Não foi possível acessar a pasta selecionada.");
         }
+    }
+
+    /// <summary>Seletor de pastas do Windows; null se cancelado ou indisponível.</summary>
+    private async Task<string?> PickFolderAsync()
+    {
+#if WINDOWS
+        var mauiWindow = Application.Current?.Windows.FirstOrDefault();
+        if (mauiWindow?.Handler?.PlatformView is not Microsoft.UI.Xaml.Window nativeWindow)
+        {
+            SetStatus("Não foi possível abrir o seletor de pastas do Windows.");
+            return null;
+        }
+
+        var picker = new Windows.Storage.Pickers.FolderPicker();
+        picker.FileTypeFilter.Add("*");
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(nativeWindow);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+        var folder = await picker.PickSingleFolderAsync();
+        return folder is null ? null : Path.GetFullPath(folder.Path);
 #else
         await DisplayAlert("Indisponível", "A seleção de pastas está disponível na versão Windows.", "OK");
+        return null;
 #endif
+    }
+
+    private void AddWatchedFolder(string fullPath)
+    {
+        _watchedFolders.Add(fullPath);
+        SaveWatchedFolders();
+        RenderWatchedFolders();
+        if (_isMonitoring)
+            AddWatcher(fullPath);
+        else if (HasConnectionSettings())
+            StartMonitoring();
+        else
+            UpdateMonitorStatus();
+    }
+
+    /// <summary>
+    /// Baixa do serviço (GET /modelo-pastas) o zip com uma pasta por base do GP7, LEIA-ME e arquivo-modelo,
+    /// e extrai na pasta escolhida. Os modelos começam com "." (IsSupported os ignora), então extrair numa
+    /// pasta monitorada não envia nada. Arquivo que já existe não é sobrescrito, exceto os LEIA-ME e
+    /// modelos, que são do próprio modelo e voltam atualizados.
+    /// </summary>
+    private async void OnDownloadTemplateClicked(object? sender, EventArgs e)
+    {
+        if (!TryGetEndpoint(out var endpoint, out var error))
+        {
+            SetConnectionStatus(error, ErrorColor);
+            SetStatus("Informe e salve a URL e a chave para baixar o modelo de pastas.");
+            return;
+        }
+
+        var apiKey = ApiKeyEntry.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            SetStatus("Informe a chave de acesso para baixar o modelo de pastas.");
+            return;
+        }
+
+        string? target;
+        try
+        {
+            target = await PickFolderAsync();
+        }
+        catch (Exception)
+        {
+            SetStatus("Não foi possível abrir o seletor de pastas do Windows.");
+            return;
+        }
+
+        if (target is null)
+            return;
+
+        DownloadTemplateButton.IsEnabled = false;
+        SetBusy(true);
+        SetStatus("Baixando o modelo de pastas...");
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrlFromEndpoint(endpoint)}/modelo-pastas");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            using var response = await client.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync();
+                SetStatus((int)response.StatusCode switch
+                {
+                    401 => "O serviço recusou a chave (inválida ou revogada).",
+                    404 => "Este serviço ainda não oferece o modelo de pastas. Atualize o Conversor no servidor.",
+                    _ => $"O serviço respondeu {(int)response.StatusCode}: {ReadApiError(body)}"
+                });
+                return;
+            }
+
+            var zip = await response.Content.ReadAsByteArrayAsync();
+            var (folders, created, kept) = ExtractTemplate(zip, target);
+            SetStatus($"Modelo extraído em {target}: {folders} pastas novas, {created} arquivos-modelo"
+                      + (kept > 0 ? $", {kept} arquivos existentes preservados." : "."));
+
+            if (!_watchedFolders.Contains(target, StringComparer.OrdinalIgnoreCase)
+                && !_watchedFolders.Any(w => target.StartsWith(w.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+                && await DisplayAlertAsync("Modelo de pastas",
+                    $"Adicionar {target} à lista de monitoramento? Os modelos não são enviados; só as planilhas que você salvar nas pastas.",
+                    "Adicionar", "Agora não"))
+            {
+                AddWatchedFolder(target);
+            }
+        }
+        catch (TaskCanceledException)
+        {
+            SetStatus("O serviço não respondeu a tempo ao baixar o modelo de pastas.");
+        }
+        catch (HttpRequestException)
+        {
+            SetStatus("Não foi possível alcançar o serviço. Verifique a URL e a rede.");
+        }
+        catch (InvalidDataException)
+        {
+            SetStatus("O modelo recebido do serviço está corrompido. Tente novamente.");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            SetStatus("O Windows não permitiu gravar na pasta escolhida.");
+        }
+        catch (IOException)
+        {
+            SetStatus("Não foi possível gravar o modelo na pasta escolhida.");
+        }
+        finally
+        {
+            DownloadTemplateButton.IsEnabled = true;
+            SetBusy(false);
+        }
+    }
+
+    private static (int Folders, int Written, int Kept) ExtractTemplate(byte[] zipBytes, string target)
+    {
+        var root = Path.GetFullPath(target).TrimEnd('\\') + "\\";
+        int folders = 0, written = 0, kept = 0;
+        using var archive = new ZipArchive(new MemoryStream(zipBytes));
+        foreach (var entry in archive.Entries)
+        {
+            var destination = Path.GetFullPath(Path.Combine(root, entry.FullName));
+            // Nada fora da pasta escolhida (entrada com "..", caminho absoluto).
+            if (!destination.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (string.IsNullOrEmpty(entry.Name))
+            {
+                Directory.CreateDirectory(destination);
+                continue;
+            }
+
+            var directory = Path.GetDirectoryName(destination)!;
+            if (!Directory.Exists(directory))
+            {
+                Directory.CreateDirectory(directory);
+                folders++;
+            }
+
+            var ours = entry.Name.Equals("LEIA-ME.txt", StringComparison.OrdinalIgnoreCase)
+                       || entry.Name.StartsWith(".MODELO - ", StringComparison.Ordinal);
+            if (File.Exists(destination) && !ours)
+            {
+                kept++;
+                continue;
+            }
+
+            entry.ExtractToFile(destination, overwrite: true);
+            if (entry.Name.StartsWith(".MODELO - ", StringComparison.Ordinal))
+                written++;
+        }
+
+        return (folders, written, kept);
     }
 
     private void OnMonitorToggleClicked(object? sender, EventArgs e)

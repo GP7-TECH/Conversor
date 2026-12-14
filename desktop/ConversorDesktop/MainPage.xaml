@@ -154,11 +154,18 @@
                         <Label Style="{StaticResource Muted}"
                                Text="O app verifica os arquivos existentes e acompanha os novos ou alterados, inclusive em subpastas. A tabela de destino vem do nome da pasta do arquivo." />
 
-                        <Button x:Name="AddFolderButton"
-                                Text="+  Adicionar pasta"
-                                Style="{StaticResource BtnSoft}"
-                                Clicked="OnAddFolderClicked"
-                                HorizontalOptions="Start" />
+                        <HorizontalStackLayout Spacing="10">
+                            <Button x:Name="AddFolderButton"
+                                    Text="+  Adicionar pasta"
+                                    Style="{StaticResource BtnSoft}"
+                                    Clicked="OnAddFolderClicked" />
+                            <Button x:Name="DownloadTemplateButton"
+                                    Text="Baixar modelo de pastas"
+                                    Style="{StaticResource BtnSoft}"
+                                    Clicked="OnDownloadTemplateClicked" />
+                        </HorizontalStackLayout>
+                        <Label Style="{StaticResource Muted}" FontSize="12"
+                               Text="O modelo cria uma pasta para cada base do GP7, com o arquivo-modelo e um LEIA-ME com os nomes de arquivo e colunas esperados. Arquivos que já existem na pasta não são alterados." />
                         <VerticalStackLayout x:Name="WatchedFoldersLayout" Spacing="8" />
                         <Label x:Name="MonitorStatusLabel"
                                Text="Salve a conexão para iniciar o monitoramento."

@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends tzdata \
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
-COPY conversor_db.py control.py chaves.py ./
+COPY conversor_db.py control.py chaves.py modelo_pastas.py ./
 COPY livefolder/ ./livefolder/
 COPY painel/ ./painel/
 

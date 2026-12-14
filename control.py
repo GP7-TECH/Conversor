@@ -25,6 +25,7 @@ Endpoints
     POST   /rescan                  reprocessa a PASTA_MONITORADA numa thread (1 por vez)
     POST   /ingest                  recebe arquivo JSON + Bearer e grava pelo pipeline atual
     GET    /verificar               confere a chave (Bearer) sem gravar nada
+    GET    /modelo-pastas           zip com as pastas, LEIA-ME e modelos que o app monitora (Bearer)
 """
 from __future__ import annotations
 
@@ -40,13 +41,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text
 
 import chaves
 import conversor_db as C
+import modelo_pastas
 
 app = FastAPI(title="Conversor GP7", version="1.1.0", docs_url=None, redoc_url=None)
 
@@ -183,6 +185,20 @@ def verificar_chave(authorization: str | None = Header(default=None)):
     """Usado pelo app desktop ao salvar a conexão: confirma URL e chave sem enviar arquivo."""
     _autorizar_ingest(authorization)
     return {"ok": True}
+
+
+@app.get("/modelo-pastas")
+def baixar_modelo_pastas(authorization: str | None = Header(default=None)):
+    """Zip com a estrutura de pastas que o app monitora: uma pasta por tabela, LEIA-ME e modelo de cada
+    arquivo, com as colunas atuais do banco (modelo_pastas.py). Mesma chave do /ingest."""
+    _autorizar_ingest(authorization)
+    try:
+        conteudo = modelo_pastas.gerar_zip(_engine)
+    except Exception:
+        _logger.exception("Falha ao gerar o modelo de pastas.")
+        raise HTTPException(status_code=500, detail="Não foi possível gerar o modelo de pastas agora.") from None
+    return Response(conteudo, media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="modelo-pastas-gp7.zip"'})
 
 
 class IngestRequest(BaseModel):
