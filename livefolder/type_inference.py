@@ -230,9 +230,10 @@ def _decidir_tipo_numerico(normalized: pl.Series) -> TypeDecision:
                                  reason="inteiro maior que o limite de BIGINT")
         maximo = como_int.max()
         minimo = como_int.min()
-        if -32768 <= minimo and maximo <= 32767:
-            alvo = TargetType.SMALLINT
-        elif -2147483648 <= minimo and maximo <= 2147483647:
+        # Sem SMALLINT: o tipo trava com o PRIMEIRO arquivo da tabela, e um código que nele ia até 32.767
+        # passa disso no arquivo seguinte (achado real, 12/2026: `pdv` da t_bees_force virou NULL acima
+        # de 32.767). INTEGER custa 2 bytes a mais por valor e não tem essa armadilha.
+        if -2147483648 <= minimo and maximo <= 2147483647:
             alvo = TargetType.INTEGER
         else:
             alvo = TargetType.BIGINT

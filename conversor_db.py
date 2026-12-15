@@ -49,6 +49,53 @@ PASTA_MONITORADA = os.getenv(
 UNB_CODIGOS_ARQUIVO = [c.strip() for c in os.getenv("UNB_CODIGOS_ARQUIVO", "").split(",") if c.strip()]
 
 
+# O que um arquivo novo SUBSTITUI na tabela (decisão de 15/12/2026: os arquivos são o mesmo relatório
+# com a situação atualizada, não dados que se acumulam):
+#   - com o código da operação no nome (ex.: 2026-12_817260.xlsx): tudo daquela operação, qualquer que
+#     seja o nome do arquivo anterior (mês novo, arquivo renomeado); as outras operações ficam;
+#   - sem código no nome (ex.: "BASE PDVS.xlsx"): a tabela inteira;
+#   - tabelas em LOTES: só o arquivo de mesmo nome (cada nome é um pedaço da carga e os lotes somam).
+# Lotes do mesmo mês da mesma operação (exportação dividida por passar do limite de linhas, ex.:
+# 2026-12a_817260.xlsx e 2026-12b_817260.xlsx) convivem: um não apaga o outro.
+TABELAS_EM_LOTES = {"t_resumo_tasks"}
+_LOTE_DO_MES = re.compile(r"^(\d{4}-\d{2})[a-z](?=[_ .-])", re.I)
+
+# Papéis do banco que podem LER as tabelas t_* do schema do conversor (a API e os bots, via gp7_dados).
+# Só as tabelas de dados: as de controle (chaves, anomalias, metadados) ficam fechadas.
+CONVERSOR_LEITORES = [p.strip() for p in os.getenv("CONVERSOR_LEITORES", "").split(",")
+                      if re.fullmatch(r"[a-z_][a-z0-9_]*", p.strip())]
+
+
+def filtro_substituicao(nome_arquivo: str, tabela: str, codigo_unb: Optional[str]) -> tuple[str, dict]:
+    """(condição SQL, parâmetros) das linhas que o arquivo novo substitui na tabela."""
+    if tabela in TABELAS_EM_LOTES:
+        return "arquivo_origem = :nome", {"nome": nome_arquivo}
+    if not codigo_unb:
+        return "TRUE", {}
+    lote = _LOTE_DO_MES.match(nome_arquivo)
+    if lote:
+        return ("arquivo_origem = :nome OR (unb_arquivo = :unb AND arquivo_origem !~* :lotes)",
+                {"nome": nome_arquivo, "unb": codigo_unb, "lotes": rf"^{lote.group(1)}[a-z][_ .-]"})
+    return "arquivo_origem = :nome OR unb_arquivo = :unb", {"nome": nome_arquivo, "unb": codigo_unb}
+
+
+def _quote(conn, nome: str) -> str:
+    return conn.dialect.identifier_preparer.quote(nome)
+
+
+def liberar_leitura(conn, tabela: str) -> None:
+    """Dá SELECT na tabela aos CONVERSOR_LEITORES. Num ponto de salvamento: se o usuário do conversor
+    não for o dono (ex.: rodando local contra o public), só avisa e segue."""
+    if not CONVERSOR_LEITORES:
+        return
+    papeis = ", ".join(_quote(conn, p) for p in CONVERSOR_LEITORES)
+    try:
+        with conn.begin_nested():
+            conn.execute(text(f"GRANT SELECT ON {_quote(conn, tabela)} TO {papeis}"))
+    except Exception as exc:
+        log.warning(f"⚠️ Não deu para liberar a leitura de '{tabela}' para {papeis}: {str(exc).splitlines()[0]}")
+
+
 def detectar_codigo_unb_arquivo(nome_arquivo: str) -> Optional[str]:
     """Retorna o código UNB reconhecido no nome do arquivo (ver
     UNB_CODIGOS_ARQUIVO), ou None se nenhum dos códigos configurados aparecer
@@ -144,14 +191,65 @@ class DatabaseManager:
                 "is_identificador BOOLEAN", "tipo_identificador VARCHAR(20)",
             ):
                 conn.execute(text(f"ALTER TABLE tb_tipos_colunas_padrao ADD COLUMN IF NOT EXISTS {coluna_extra}"))
+            self._alargar_smallint(conn)
+            self._liberar_leitura_das_tabelas(conn)
+
+    def _alargar_smallint(self, conn) -> None:
+        """SMALLINT não é mais escolhido (ver type_inference): colunas já travadas assim viram INTEGER.
+        Achado real (12/2026): `pdv` travou em SMALLINT pelo primeiro arquivo e os códigos acima de
+        32.767 dos arquivos seguintes viraram NULL. Só marca INTEGER onde o ALTER deu certo."""
+        travadas = conn.execute(text(
+            "SELECT tabela, coluna FROM tb_metadados_colunas WHERE tipo_banco = 'SMALLINT'")).all()
+        for tabela, coluna in travadas:
+            try:
+                with conn.begin_nested():
+                    if inspect(conn).has_table(tabela):
+                        conn.execute(text(f"ALTER TABLE {_quote(conn, tabela)} ALTER COLUMN {_quote(conn, coluna)} "
+                                          "TYPE INTEGER"))
+                    conn.execute(text("UPDATE tb_metadados_colunas SET tipo_banco = 'INTEGER' "
+                                      "WHERE tabela = :t AND coluna = :c"), {"t": tabela, "c": coluna})
+                log.info(f"🔧 Coluna '{coluna}' de '{tabela}' alargada de SMALLINT para INTEGER.")
+            except Exception as exc:
+                log.warning(f"⚠️ Não deu para alargar '{tabela}.{coluna}' para INTEGER: {str(exc).splitlines()[0]}")
+        conn.execute(text("UPDATE tb_tipos_colunas_padrao SET tipo_banco = 'INTEGER' WHERE tipo_banco = 'SMALLINT'"))
+
+    def _liberar_leitura_das_tabelas(self, conn) -> None:
+        """USAGE no schema + SELECT nas tabelas t_* já existentes para os CONVERSOR_LEITORES."""
+        if not CONVERSOR_LEITORES:
+            return
+        papeis = ", ".join(_quote(conn, p) for p in CONVERSOR_LEITORES)
+        try:
+            with conn.begin_nested():
+                conn.execute(text(f"GRANT USAGE ON SCHEMA {_quote(conn, conn.execute(text('SELECT current_schema()')).scalar())} TO {papeis}"))
+        except Exception as exc:
+            log.warning(f"⚠️ Não deu para liberar o schema para {papeis}: {str(exc).splitlines()[0]}")
+            return
+        for tabela in conn.execute(text("SELECT tablename FROM pg_tables WHERE schemaname = current_schema() "
+                                        "AND tablename LIKE 't\\_%'")).scalars():
+            liberar_leitura(conn, tabela)
+
+    def marcar_substituidos(self, conn, tabela: str, caminho_atual: str) -> None:
+        """Arquivos desta tabela que não têm mais nenhuma linha nela (um arquivo novo os substituiu)
+        viram SUBSTITUIDO no controle: saem da lista de tabelas geradas, e na pasta monitorada não
+        são reprocessados (o que traria os dados velhos de volta)."""
+        restantes = set(conn.execute(text(f"SELECT DISTINCT arquivo_origem FROM {_quote(conn, tabela)}")).scalars())
+        candidatos = conn.execute(text(
+            "SELECT caminho_arquivo, nome_arquivo FROM tb_controle_arquivos "
+            "WHERE tabela_destino = :t AND status = 'SUCESSO' AND caminho_arquivo <> :c"),
+            {"t": tabela, "c": caminho_atual}).all()
+        for caminho, nome in candidatos:
+            if nome not in restantes:
+                conn.execute(text("UPDATE tb_controle_arquivos SET status = 'SUBSTITUIDO' WHERE caminho_arquivo = :c"),
+                             {"c": caminho})
 
     def arquivo_ja_processado(self, caminho: str, mtime: float) -> bool:
-        """Verifica se o arquivo já foi processado com sucesso na mesma versão."""
+        """Verifica se o arquivo já foi processado com sucesso na mesma versão (ou já foi substituído
+        por um mais novo: reprocessar traria os dados velhos de volta)."""
         query = text("""
-            SELECT 1 FROM tb_controle_arquivos 
-            WHERE caminho_arquivo = :caminho 
-            AND data_modificacao_arquivo = :mtime 
-            AND status = 'SUCESSO'
+            SELECT 1 FROM tb_controle_arquivos
+            WHERE caminho_arquivo = :caminho
+            AND data_modificacao_arquivo = :mtime
+            AND status IN ('SUCESSO', 'SUBSTITUIDO')
         """)
         with self.engine.connect() as conn:
             result = conn.execute(query, {"caminho": caminho, "mtime": datetime.fromtimestamp(mtime)}).fetchone()
@@ -451,15 +549,18 @@ class IngestionEngine:
                         conn.execute(text(f'ALTER TABLE "{tabela_destino}" ADD COLUMN "arquivo_atualizado_em" TIMESTAMP'))
                         log.info(f"➕ Coluna nova 'arquivo_atualizado_em' (TIMESTAMP) adicionada à tabela existente '{tabela_destino}'.")
 
-                    # Idempotência: remove a versão anterior deste MESMO arquivo antes
-                    # de reinserir, para que reprocessar um arquivo modificado não duplique linhas.
-                    conn.execute(
-                        text(f'DELETE FROM "{tabela_destino}" WHERE arquivo_origem = :nome'),
-                        {"nome": nome_arquivo},
-                    )
+                    # Substituição (ver filtro_substituicao): o arquivo novo apaga o que ele
+                    # substitui - o mesmo arquivo, a mesma operação ou a tabela inteira - e grava
+                    # o dele. Tudo na mesma transação: quem lê nunca vê a tabela pela metade.
+                    # (a coluna unb_arquivo já existe aqui: foi criada acima se faltava)
+                    condicao, parametros = filtro_substituicao(nome_arquivo, tabela_destino, codigo_unb_arquivo)
+                    apagadas = conn.execute(text(f'DELETE FROM "{tabela_destino}" WHERE {condicao}'), parametros).rowcount
                     df_pandas.to_sql(tabela_destino, con=conn, if_exists='append', index=False, dtype=dtype_sql)
+                    self.db.marcar_substituidos(conn, tabela_destino, caminho)
+                    log.info(f"♻️ {nome_arquivo}: {apagadas} linha(s) substituída(s) em '{tabela_destino}'.")
                 else:
                     df_pandas.to_sql(tabela_destino, con=conn, if_exists='replace', index=False, dtype=dtype_sql)
+                liberar_leitura(conn, tabela_destino)
 
                 # Registra o tipo de cada coluna para consulta futura
                 self.db.atualizar_metadados_colunas(conn, tabela_destino, resultado.decisions)

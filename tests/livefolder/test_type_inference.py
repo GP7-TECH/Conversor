@@ -16,7 +16,7 @@ def test_bandeira_zero_a_esquerda_converge():
     """0006000 / 6000 / 6.000, cada um "vindo de um arquivo diferente" (mas
     tipados isoladamente aqui), devem produzir o MESMO tipo alvo."""
     tipos = {_infer([v] * 20).target_type for v in ["0006000", "6000", "6.000"]}
-    assert tipos == {TargetType.SMALLINT}
+    assert tipos == {TargetType.INTEGER}   # sem SMALLINT: o tipo trava no 1º arquivo
 
 
 def test_cliente_largura_fixa_zero_esquerda_vira_numerico():

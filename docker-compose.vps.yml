@@ -6,6 +6,10 @@
 #   DB_URI=postgresql+psycopg2://gp7_conversor:<senha>@gp7-postgres:5432/gp7
 services:
   conversor-api:
+    environment:
+      # Quem pode LER as tabelas t_* do schema conversor: a API e os bots (membros de gp7_dados).
+      # O proprio conversor da o GRANT (e' o dono do schema); as tabelas de controle ficam fechadas.
+      CONVERSOR_LEITORES: gp7_dados
     networks:
       - default      # o proxy (Caddy) chega por aqui
       - gp7_db

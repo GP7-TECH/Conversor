@@ -69,6 +69,22 @@ _state = {
 _MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
 
+def _preparar_banco():
+    """Na subida: tabelas de controle, SMALLINT travado -> INTEGER e leitura das t_* para os
+    CONVERSOR_LEITORES (ver conversor_db.DatabaseManager). Sem isso, só aconteceria no próximo envio.
+    Em segundo plano e sem derrubar nada: banco fora do ar não impede o serviço de subir."""
+    try:
+        C.DatabaseManager(C.DB_URI).engine.dispose()
+        _logger.info("Banco preparado (controle, tipos e leitura das tabelas).")
+    except Exception as exc:
+        _logger.warning("Não deu para preparar o banco na subida: %s", str(exc).splitlines()[0] if str(exc) else exc)
+
+
+@app.on_event("startup")
+def _ao_subir():
+    threading.Thread(target=_preparar_banco, name="preparar-banco", daemon=True).start()
+
+
 class NovaChave(BaseModel):
     nome: str = Field(min_length=1, max_length=80)
 
@@ -224,7 +240,9 @@ def tabelas_geradas(authorization: str | None = Header(default=None)):
         with _engine.connect() as conn:
             rows = conn.execute(text(
                 "SELECT tabela_destino, nome_arquivo, status, linhas_processadas, data_processamento, mensagem_erro "
-                "FROM tb_controle_arquivos WHERE tabela_destino IS NOT NULL"
+                # Substituído = um arquivo mais novo tomou o lugar dele na tabela (não é erro nem carga atual).
+                "FROM tb_controle_arquivos WHERE tabela_destino IS NOT NULL "
+                "AND coalesce(status, '') <> 'SUBSTITUIDO'"
             )).mappings().all()
     except Exception:
         _logger.exception("Falha ao listar as tabelas geradas.")
