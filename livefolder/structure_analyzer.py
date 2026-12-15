@@ -15,7 +15,12 @@ from dataclasses import dataclass, field
 
 import polars as pl
 
-_LIXO_REGEX = r"(?i)^(TOTAL GERAL|TOTAL|SUBTOTAL|RESUMO)"
+# Rodapés das exportações do BEES Force (e outros painéis), vistos em t_bees_force em 12/2026:
+#   "Filtros aplicados:\nmes_ano é Dez/26\noperacao é GP7 Maraba..." (uma linha no fim de todo arquivo)
+#   "Exported data exceeded the allowed volume. Some data may have been omitted." (exportação cortada)
+_RODAPE_REGEX = r"FILTROS APLICADOS|APPLIED FILTERS|EXPORTED DATA EXCEEDED|OS DADOS EXPORTADOS EXCEDERAM"
+_CORTADO_REGEX = r"(?i)^(EXPORTED DATA EXCEEDED|OS DADOS EXPORTADOS EXCEDERAM)"
+_LIXO_REGEX = rf"(?i)^(TOTAL GERAL|TOTAL|SUBTOTAL|RESUMO|{_RODAPE_REGEX})"
 
 
 @dataclass
@@ -27,6 +32,8 @@ class StructureReport:
     empty_columns: list[str] = field(default_factory=list)
     junk_rows_dropped: int = 0
     fully_empty_rows_dropped: int = 0
+    # O arquivo avisa que a exportação passou do limite da origem e veio incompleta.
+    export_truncado: bool = False
 
 
 def _is_blank_expr(col: str) -> pl.Expr:
@@ -47,19 +54,14 @@ def analyze_and_clean(df: pl.DataFrame) -> tuple[pl.DataFrame, StructureReport]:
         report.n_cols_final = df.width
         return df, report
 
-    # 2. Linhas de "lixo/resumo" — mesma regra original: avalia só as 3
-    # primeiras colunas, por posição.
+    # 2. Linhas de "lixo/resumo" e rodapés de exportação — avalia só as 3
+    # primeiras colunas, por posição (regra original).
     colunas_a_checar = df.columns[:3]
     mask_lixo = pl.Series([False] * df.height)
     for c in colunas_a_checar:
-        col_mask = (
-            df[c]
-            .cast(pl.Utf8, strict=False)
-            .fill_null("")
-            .str.strip_chars()
-            .str.contains(_LIXO_REGEX)
-        )
-        mask_lixo = mask_lixo | col_mask
+        texto = df[c].cast(pl.Utf8, strict=False).fill_null("").str.strip_chars()
+        mask_lixo = mask_lixo | texto.str.contains(_LIXO_REGEX)
+        report.export_truncado = report.export_truncado or bool(texto.str.contains(_CORTADO_REGEX).any())
     report.junk_rows_dropped = int(mask_lixo.sum())
     df = df.filter(~mask_lixo)
 

@@ -26,8 +26,10 @@ docker compose up -d --build
 - `GET /modelo-pastas` (mesma chave) devolve um .zip com uma pasta por base lida pelo GP7
   (`t_bees_force`, `t_loja_ideal`, `t_resumo_tasks`...), cada uma com `LEIA-ME.txt` e
   `.MODELO - <arquivo>` com as colunas atuais da tabela (`modelo_pastas.py`). O botão
-  **Baixar modelo de pastas** do app extrai na pasta escolhida; os modelos começam com "."
+  **Baixar pasta modelo** do app extrai na pasta escolhida; os modelos começam com "."
   e o app não os envia.
+- `GET /tabelas` (mesma chave) lista as tabelas geradas (`tb_controle_arquivos`) com os
+  arquivos de cada uma; é a aba **Tabelas geradas** do app.
 - `/admin/*`, `/status`, `/anomalias` e `/rescan` exigem o token de administrador.
 - `CONVERSOR_PUBLIC_URL` define o endereço mostrado no painel (ex.:
   `https://conversor.gp7distribuidora.io`). `CONVERSOR_API_KEY`, se definido,
@@ -61,7 +63,11 @@ flowchart TD
     I --> C
 ```
 
-O monitoramento roda enquanto o aplicativo estiver aberto. As pastas
+O app tem três abas: **Tabelas geradas**, **Logs** (histórico local, um arquivo por dia em
+`%LOCALAPPDATA%\...\logs`) e **Configuração**. Ele roda em segundo plano: fechar a janela só a
+esconde no ícone da bandeja (clique para abrir, botão direito → **Sair** para encerrar), e o
+instalador (`desktop\instalador\gerar_instalador.ps1`) o põe para iniciar com o Windows,
+escondido (`--segundo-plano`). Abrir o app de novo só mostra a janela da instância que já roda. As pastas
 selecionadas e o histórico de arquivos enviados são salvos no Windows; a cada
 minuto o app também verifica as pastas para recuperar eventos que o Windows
 possa não ter notificado. Arquivos já enviados só são reenviados se tamanho ou

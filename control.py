@@ -26,6 +26,7 @@ Endpoints
     POST   /ingest                  recebe arquivo JSON + Bearer e grava pelo pipeline atual
     GET    /verificar               confere a chave (Bearer) sem gravar nada
     GET    /modelo-pastas           zip com as pastas, LEIA-ME e modelos que o app monitora (Bearer)
+    GET    /tabelas                 tabelas geradas e os arquivos de cada uma (Bearer)
 """
 from __future__ import annotations
 
@@ -199,6 +200,63 @@ def baixar_modelo_pastas(authorization: str | None = Header(default=None)):
         raise HTTPException(status_code=500, detail="Não foi possível gerar o modelo de pastas agora.") from None
     return Response(conteudo, media_type="application/zip",
                     headers={"Content-Disposition": 'attachment; filename="modelo-pastas-gp7.zip"'})
+
+
+def _sem_caminhos(mensagem: str | None) -> str | None:
+    """Mensagem de erro sem caminhos internos do servidor (uploads temporários em /tmp)."""
+    if not mensagem:
+        return None
+    texto = re.sub(r"\s*\(/tmp/[^)]*\)", "", str(mensagem))
+    texto = re.sub(r"/tmp/\S+", "", texto)
+    return " ".join(texto.split())[:300] or None
+
+
+def _iso(valor) -> str | None:
+    return valor.isoformat() if hasattr(valor, "isoformat") else (str(valor) if valor else None)
+
+
+@app.get("/tabelas")
+def tabelas_geradas(authorization: str | None = Header(default=None)):
+    """Tabelas que o Conversor gerou (tb_controle_arquivos), com os arquivos de cada uma. Mesma chave do /ingest:
+    é o que a aba "Tabelas geradas" do app desktop mostra."""
+    _autorizar_ingest(authorization)
+    try:
+        with _engine.connect() as conn:
+            rows = conn.execute(text(
+                "SELECT tabela_destino, nome_arquivo, status, linhas_processadas, data_processamento, mensagem_erro "
+                "FROM tb_controle_arquivos WHERE tabela_destino IS NOT NULL"
+            )).mappings().all()
+    except Exception:
+        _logger.exception("Falha ao listar as tabelas geradas.")
+        raise HTTPException(status_code=503, detail="Banco de dados indisponível.") from None
+
+    por_tabela: dict[str, list[dict]] = {}
+    for r in rows:
+        por_tabela.setdefault(r["tabela_destino"], []).append({
+            "nome_arquivo": r["nome_arquivo"],
+            "status": r["status"],
+            "ok": (r["status"] or "").upper().startswith("SUCESSO"),
+            "linhas": r["linhas_processadas"] or 0,
+            "data": _iso(r["data_processamento"]),
+            "erro": _sem_caminhos(r["mensagem_erro"]),
+        })
+
+    saida = []
+    for tabela, arquivos in por_tabela.items():
+        arquivos.sort(key=lambda a: a["data"] or "", reverse=True)
+        ok = [a for a in arquivos if a["ok"]]
+        saida.append({
+            "tabela": tabela,
+            "arquivos": len(arquivos),
+            "arquivos_ok": len(ok),
+            "arquivos_erro": len(arquivos) - len(ok),
+            "linhas": sum(a["linhas"] for a in ok),
+            "ultima_carga": arquivos[0]["data"],
+            "ultimo_ok": arquivos[0]["ok"],
+            "lista": arquivos,
+        })
+    saida.sort(key=lambda t: t["ultima_carga"] or "", reverse=True)
+    return {"tabelas": saida}
 
 
 class IngestRequest(BaseModel):

@@ -197,3 +197,45 @@ def test_ingest_apaga_upload_e_devolve_motivo(monkeypatch, tmp_path):
     assert erro.value.status_code == 422
     assert "arquivo corrompido" in erro.value.detail and str(tmp_path) not in erro.value.detail
     assert not Path(caminhos[0]).exists()
+
+
+def _engine_controle(linhas):
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.pool import StaticPool
+
+    eng = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    with eng.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE tb_controle_arquivos (id INTEGER PRIMARY KEY, nome_arquivo TEXT, caminho_arquivo TEXT, "
+            "tabela_destino TEXT, data_processamento TEXT, status TEXT, linhas_processadas INT, mensagem_erro TEXT)"
+        ))
+        for linha in linhas:
+            conn.execute(text(
+                "INSERT INTO tb_controle_arquivos (nome_arquivo, tabela_destino, data_processamento, status, "
+                "linhas_processadas, mensagem_erro) VALUES (:n, :t, :d, :s, :l, :e)"
+            ), linha)
+    return eng
+
+
+def test_tabelas_agrupa_por_tabela_e_esconde_caminhos(monkeypatch):
+    monkeypatch.delenv("CONVERSOR_API_KEY", raising=False)
+    monkeypatch.setattr(control, "chaves", _ChavesFalsas({"gp7c_valida"}))
+    monkeypatch.setattr(control, "_engine", _engine_controle([
+        {"n": "a.xlsx", "t": "t_idade", "d": "2026-12-10 08:00:00", "s": "SUCESSO", "l": 100, "e": None},
+        {"n": "b.xlsx", "t": "t_idade", "d": "2026-12-12 08:00:00", "s": "ERRO",
+         "l": 0, "e": "Arquivo inválido (/tmp/conversor_api_uploads/idade/b.xlsx)"},
+        {"n": "c.csv", "t": "t_cesta_pdt", "d": "2026-12-11 08:00:00", "s": "SUCESSO", "l": 7, "e": None},
+        {"n": "x.csv", "t": None, "d": "2026-12-13 08:00:00", "s": "ERRO", "l": 0, "e": "sem tabela"},
+    ]))
+
+    with pytest.raises(HTTPException) as erro:
+        control.tabelas_geradas(authorization="Bearer outra")
+    assert erro.value.status_code == 401
+
+    tabelas = control.tabelas_geradas(authorization="Bearer gp7c_valida")["tabelas"]
+    assert [t["tabela"] for t in tabelas] == ["t_idade", "t_cesta_pdt"]
+    idade = tabelas[0]
+    assert (idade["arquivos"], idade["arquivos_ok"], idade["arquivos_erro"], idade["linhas"]) == (2, 1, 1, 100)
+    assert idade["ultimo_ok"] is False
+    assert idade["lista"][0]["nome_arquivo"] == "b.xlsx"
+    assert idade["lista"][0]["erro"] == "Arquivo inválido"

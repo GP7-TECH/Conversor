@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Estilos do visual GP7 (site): cards, botões com gradiente azul, abas. Usados por todas as telas. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
+
+    <LinearGradientBrush x:Key="GradSide" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#0F172A" Offset="0" />
+        <GradientStop Color="#14213D" Offset="0.6" />
+        <GradientStop Color="#16264A" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="GradBtn" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#1D4ED8" Offset="0" />
+        <GradientStop Color="#2563EB" Offset="0.5" />
+        <GradientStop Color="#3B82F6" Offset="1" />
+    </LinearGradientBrush>
+
+    <Style x:Key="Card" TargetType="Border">
+        <Setter Property="Padding" Value="24" />
+        <Setter Property="Stroke" Value="{StaticResource Line}" />
+        <Setter Property="StrokeThickness" Value="1" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 18" />
+        <Setter Property="BackgroundColor" Value="{StaticResource CardBg}" />
+        <Setter Property="Shadow">
+            <Shadow Brush="#0F172A" Opacity="0.06" Radius="10" Offset="0,2" />
+        </Setter>
+    </Style>
+    <Style x:Key="CardTitle" TargetType="Label">
+        <Setter Property="FontFamily" Value="SoraSemiBold" />
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="TextColor" Value="{StaticResource Ink}" />
+    </Style>
+    <Style x:Key="Muted" TargetType="Label">
+        <Setter Property="FontFamily" Value="SoraRegular" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="TextColor" Value="{StaticResource InkMuted}" />
+    </Style>
+    <Style x:Key="FieldLabel" TargetType="Label">
+        <Setter Property="FontFamily" Value="SoraSemiBold" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="TextColor" Value="{StaticResource Navy800}" />
+    </Style>
+    <Style x:Key="BtnPrimary" TargetType="Button">
+        <Setter Property="Background" Value="{StaticResource GradBtn}" />
+        <Setter Property="TextColor" Value="White" />
+        <Setter Property="FontFamily" Value="SoraSemiBold" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="18,10" />
+    </Style>
+    <Style x:Key="BtnSoft" TargetType="Button">
+        <Setter Property="BackgroundColor" Value="{StaticResource Blue100}" />
+        <Setter Property="TextColor" Value="{StaticResource Blue700}" />
+        <Setter Property="FontFamily" Value="SoraSemiBold" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="18,10" />
+    </Style>
+    <Style x:Key="TabButton" TargetType="Button">
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="TextColor" Value="{StaticResource InkMuted}" />
+        <Setter Property="FontFamily" Value="SoraSemiBold" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="12,10" />
+        <Setter Property="BorderWidth" Value="0" />
+    </Style>
+    <Style x:Key="Step" TargetType="Border">
+        <Setter Property="Padding" Value="14,12" />
+        <Setter Property="Stroke" Value="{StaticResource Line}" />
+        <Setter Property="StrokeThickness" Value="1" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 12" />
+        <Setter Property="BackgroundColor" Value="{StaticResource SoftBg}" />
+    </Style>
+    <Style x:Key="StepNum" TargetType="Label">
+        <Setter Property="FontFamily" Value="SoraBold" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="TextColor" Value="{StaticResource Blue600}" />
+        <Setter Property="WidthRequest" Value="22" />
+    </Style>
+    <Style x:Key="StepText" TargetType="Label">
+        <Setter Property="FontFamily" Value="SoraRegular" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="TextColor" Value="{StaticResource Navy800}" />
+    </Style>
+
+    <!-- Painel Início: blocos com um número grande -->
+    <Style x:Key="Tile" TargetType="Border">
+        <Setter Property="Padding" Value="16,14" />
+        <Setter Property="Stroke" Value="{StaticResource Line}" />
+        <Setter Property="StrokeThickness" Value="1" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 14" />
+        <Setter Property="BackgroundColor" Value="{StaticResource CardBg}" />
+    </Style>
+    <Style x:Key="TileCaption" TargetType="Label">
+        <Setter Property="FontFamily" Value="SoraBold" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="CharacterSpacing" Value="0.6" />
+        <Setter Property="TextColor" Value="{StaticResource InkMuted}" />
+    </Style>
+    <Style x:Key="TileValue" TargetType="Label">
+        <Setter Property="FontFamily" Value="SoraBold" />
+        <Setter Property="FontSize" Value="30" />
+        <Setter Property="TextColor" Value="{StaticResource Ink}" />
+    </Style>
+    <Style x:Key="TileFoot" TargetType="Label">
+        <Setter Property="FontFamily" Value="SoraRegular" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="TextColor" Value="{StaticResource InkFaint}" />
+    </Style>
+
+    <!-- Filtros (logs) -->
+    <Style x:Key="Chip" TargetType="Button">
+        <Setter Property="BackgroundColor" Value="{StaticResource SoftBg}" />
+        <Setter Property="TextColor" Value="{StaticResource InkMuted}" />
+        <Setter Property="BorderColor" Value="{StaticResource Line}" />
+        <Setter Property="BorderWidth" Value="1" />
+        <Setter Property="FontFamily" Value="SoraSemiBold" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="Padding" Value="14,6" />
+        <Setter Property="HeightRequest" Value="32" />
+    </Style>
+</ResourceDictionary>

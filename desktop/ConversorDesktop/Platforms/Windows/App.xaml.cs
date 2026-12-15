@@ -16,6 +16,12 @@ public partial class App : MauiWinUIApplication
 	/// </summary>
 	public App()
 	{
+		// Já está rodando (ex.: iniciado com o Windows, na bandeja): mostra a janela dele e sai.
+		if (!SingleInstance.TryAcquire())
+		{
+			SingleInstance.SignalFirst();
+			Environment.Exit(0);
+		}
 		this.InitializeComponent();
 	}
 

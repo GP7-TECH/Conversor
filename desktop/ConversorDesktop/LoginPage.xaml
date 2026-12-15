@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Entrada no Conversor: login da API Central GP7, escolha da empresa e pedido de acesso.
+     A tela tem quatro painéis; só um aparece por vez (ver LoginPage.xaml.cs, Mostrar). -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="ConversorDesktop.LoginPage"
+             Title="Conversor GP7"
+             Shell.NavBarIsVisible="False"
+             BackgroundColor="{StaticResource PageBg}">
+
+    <Grid RowDefinitions="66,*">
+        <Grid Background="{StaticResource GradSide}" Padding="24,0" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="14">
+            <Border BackgroundColor="White" StrokeThickness="0" StrokeShape="RoundRectangle 8"
+                    Padding="8,4" VerticalOptions="Center">
+                <Image Source="logo_gp7.png" HeightRequest="26" Aspect="AspectFit" />
+            </Border>
+            <BoxView Grid.Column="1" WidthRequest="1" HeightRequest="24" Color="#40FFFFFF" VerticalOptions="Center" />
+            <Label Grid.Column="2" Text="Conversor" FontFamily="SoraSemiBold" FontSize="15"
+                   TextColor="White" VerticalOptions="Center" />
+            <Label x:Name="VersionLabel" Grid.Column="3" FontFamily="SoraRegular" FontSize="12"
+                   TextColor="#B3FFFFFF" VerticalOptions="Center" />
+        </Grid>
+
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout Padding="24,40,24,40" Spacing="20" MaximumWidthRequest="460" HorizontalOptions="Fill">
+                <VerticalStackLayout Spacing="4">
+                    <Label Text="GP7 / DADOS" FontFamily="SoraBold" FontSize="12"
+                           CharacterSpacing="1" TextColor="{StaticResource Blue600}" />
+                    <Label x:Name="TitleLabel" Text="Entrar" FontFamily="SoraBold" FontSize="28"
+                           TextColor="{StaticResource Ink}" />
+                    <Label x:Name="SubtitleLabel" Text="Use o mesmo usuário e senha do sistema GP7."
+                           Style="{StaticResource Muted}" FontSize="14" />
+                </VerticalStackLayout>
+
+                <!-- Conectando (sessão salva) -->
+                <Border x:Name="LoadingPanel" Style="{StaticResource Card}" IsVisible="False">
+                    <HorizontalStackLayout Spacing="12">
+                        <ActivityIndicator IsRunning="True" Color="{StaticResource Blue600}" HeightRequest="20" WidthRequest="20" />
+                        <Label x:Name="LoadingLabel" Text="Conectando à API Central..." Style="{StaticResource StepText}"
+                               VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+                </Border>
+
+                <!-- Login -->
+                <Border x:Name="LoginPanel" Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Usuário ou e-mail" Style="{StaticResource FieldLabel}" />
+                        <Entry x:Name="LoginEntry" Placeholder="seu.usuario" FontFamily="SoraRegular"
+                               Keyboard="Email" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
+                               Completed="OnLoginCompleted" />
+                        <Label Text="Senha" Style="{StaticResource FieldLabel}" Margin="0,6,0,0" />
+                        <Entry x:Name="PasswordEntry" IsPassword="True" FontFamily="SoraRegular"
+                               Completed="OnEnterClicked" />
+                        <Button x:Name="EnterButton" Text="Entrar" Style="{StaticResource BtnPrimary}"
+                                Margin="0,10,0,0" Clicked="OnEnterClicked" />
+                        <Label x:Name="LoginErrorLabel" IsVisible="False" FontFamily="SoraSemiBold" FontSize="13"
+                               TextColor="{StaticResource Danger}" LineBreakMode="WordWrap" />
+                        <Label Text="Esqueceu a senha? Recupere pelo site do GP7." Style="{StaticResource Muted}" FontSize="12" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Empresa -->
+                <Border x:Name="CompanyPanel" Style="{StaticResource Card}" IsVisible="False">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Empresa" Style="{StaticResource CardTitle}" />
+                        <Label Text="Seu usuário está em mais de uma empresa. Escolha onde o Conversor vai gravar."
+                               Style="{StaticResource Muted}" />
+                        <Picker x:Name="CompanyPicker" ItemDisplayBinding="{Binding Exibicao}" FontFamily="SoraRegular" />
+                        <Button Text="Continuar" Style="{StaticResource BtnPrimary}" Clicked="OnCompanyChosen" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Sem acesso: pedido ao DEV -->
+                <Border x:Name="BlockedPanel" Style="{StaticResource Card}" IsVisible="False">
+                    <VerticalStackLayout Spacing="10">
+                        <Label x:Name="BlockedTitle" Text="Acesso ao Conversor não liberado" Style="{StaticResource CardTitle}" />
+                        <Label x:Name="BlockedText" Style="{StaticResource Muted}" LineBreakMode="WordWrap" />
+                        <VerticalStackLayout x:Name="RequestForm" Spacing="8">
+                            <Label Text="Motivo (opcional)" Style="{StaticResource FieldLabel}" />
+                            <Editor x:Name="ReasonEditor" Placeholder="Ex.: envio os relatórios diários da operação"
+                                    HeightRequest="80" MaxLength="500" FontFamily="SoraRegular" />
+                            <Button x:Name="RequestButton" Text="Solicitar acesso" Style="{StaticResource BtnPrimary}"
+                                    Clicked="OnRequestAccessClicked" />
+                        </VerticalStackLayout>
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button x:Name="RecheckButton" Text="Verificar novamente" Style="{StaticResource BtnSoft}"
+                                    Clicked="OnRecheckClicked" />
+                            <Button Grid.Column="1" Text="Sair" Style="{StaticResource BtnSoft}" Clicked="OnLogoutClicked" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+
+                <Label x:Name="UserLabel" IsVisible="False" Style="{StaticResource Muted}" FontSize="12" />
+
+                <!-- Avançado: só para apontar a outra API (teste local). Não há chave nem banco a configurar. -->
+                <VerticalStackLayout Spacing="8">
+                    <Label x:Name="AdvancedToggle" Text="Configuração avançada" FontFamily="SoraSemiBold" FontSize="12"
+                           TextColor="{StaticResource Blue600}">
+                        <Label.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnAdvancedTapped" />
+                        </Label.GestureRecognizers>
+                    </Label>
+                    <Border x:Name="AdvancedPanel" Style="{StaticResource Step}" IsVisible="False">
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="Endereço da API Central" Style="{StaticResource FieldLabel}" />
+                            <Entry x:Name="ApiCentralEntry" FontFamily="SoraRegular" Keyboard="Url" />
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                <Button Text="Salvar e testar" Style="{StaticResource BtnSoft}" Clicked="OnSaveApiClicked" />
+                                <Button Grid.Column="1" Text="Voltar ao padrão" Style="{StaticResource BtnSoft}" Clicked="OnResetApiClicked" />
+                            </Grid>
+                            <Label x:Name="ApiStatusLabel" Style="{StaticResource Muted}" FontSize="12" />
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </ScrollView>
+    </Grid>
+</ContentPage>

@@ -18,7 +18,7 @@
     <Color x:Key="Blue100">#DBEAFE</Color>
     <Color x:Key="PageBg">#EEF3FB</Color>
     <Color x:Key="SoftBg">#F6F9FE</Color>
-    <Color x:Key="Card">#FFFFFF</Color>
+    <Color x:Key="CardBg">#FFFFFF</Color>
     <Color x:Key="Line">#E2E8F0</Color>
     <Color x:Key="Line2">#CBD5E1</Color>
     <Color x:Key="Ink">#0F172A</Color>

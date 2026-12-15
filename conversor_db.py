@@ -478,6 +478,11 @@ class IngestionEngine:
                 # Registra sucesso no controle
                 tempo_exec = time.time() - t0
                 sr = resultado.structure_report
+                if sr.export_truncado:
+                    log.warning(
+                        f"⚠️ {nome_arquivo}: o próprio arquivo avisa que a exportação passou do limite da "
+                        f"origem e veio INCOMPLETA. Exporte de novo em partes (por operação ou período)."
+                    )
                 conn.execute(text("""
                     INSERT INTO tb_controle_arquivos
                     (nome_arquivo, caminho_arquivo, tabela_destino, data_modificacao_arquivo, data_processamento, status, linhas_processadas, linhas_ignoradas, colunas_removidas, tempo_processamento_segundos)

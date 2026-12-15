@@ -8,80 +8,9 @@
              Shell.NavBarIsVisible="False"
              BackgroundColor="{StaticResource PageBg}">
 
-    <ContentPage.Resources>
-        <LinearGradientBrush x:Key="GradSide" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#0F172A" Offset="0" />
-            <GradientStop Color="#14213D" Offset="0.6" />
-            <GradientStop Color="#16264A" Offset="1" />
-        </LinearGradientBrush>
-        <LinearGradientBrush x:Key="GradBtn" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#1D4ED8" Offset="0" />
-            <GradientStop Color="#2563EB" Offset="0.5" />
-            <GradientStop Color="#3B82F6" Offset="1" />
-        </LinearGradientBrush>
-
-        <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Padding" Value="24" />
-            <Setter Property="Stroke" Value="{StaticResource Line}" />
-            <Setter Property="StrokeThickness" Value="1" />
-            <Setter Property="StrokeShape" Value="RoundRectangle 18" />
-            <Setter Property="BackgroundColor" Value="{StaticResource Card}" />
-            <Setter Property="Shadow">
-                <Shadow Brush="#0F172A" Opacity="0.06" Radius="10" Offset="0,2" />
-            </Setter>
-        </Style>
-        <Style x:Key="CardTitle" TargetType="Label">
-            <Setter Property="FontFamily" Value="SoraSemiBold" />
-            <Setter Property="FontSize" Value="18" />
-            <Setter Property="TextColor" Value="{StaticResource Ink}" />
-        </Style>
-        <Style x:Key="Muted" TargetType="Label">
-            <Setter Property="FontFamily" Value="SoraRegular" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="TextColor" Value="{StaticResource InkMuted}" />
-        </Style>
-        <Style x:Key="FieldLabel" TargetType="Label">
-            <Setter Property="FontFamily" Value="SoraSemiBold" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="TextColor" Value="{StaticResource Navy800}" />
-        </Style>
-        <Style x:Key="BtnPrimary" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource GradBtn}" />
-            <Setter Property="TextColor" Value="White" />
-            <Setter Property="FontFamily" Value="SoraSemiBold" />
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Padding" Value="18,10" />
-        </Style>
-        <Style x:Key="BtnSoft" TargetType="Button">
-            <Setter Property="BackgroundColor" Value="{StaticResource Blue100}" />
-            <Setter Property="TextColor" Value="{StaticResource Blue700}" />
-            <Setter Property="FontFamily" Value="SoraSemiBold" />
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Padding" Value="18,10" />
-        </Style>
-        <Style x:Key="Step" TargetType="Border">
-            <Setter Property="Padding" Value="14,12" />
-            <Setter Property="Stroke" Value="{StaticResource Line}" />
-            <Setter Property="StrokeThickness" Value="1" />
-            <Setter Property="StrokeShape" Value="RoundRectangle 12" />
-            <Setter Property="BackgroundColor" Value="{StaticResource SoftBg}" />
-        </Style>
-        <Style x:Key="StepNum" TargetType="Label">
-            <Setter Property="FontFamily" Value="SoraBold" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="TextColor" Value="{StaticResource Blue600}" />
-            <Setter Property="WidthRequest" Value="22" />
-        </Style>
-        <Style x:Key="StepText" TargetType="Label">
-            <Setter Property="FontFamily" Value="SoraRegular" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="TextColor" Value="{StaticResource Navy800}" />
-        </Style>
-    </ContentPage.Resources>
-
     <Grid RowDefinitions="66,*">
         <!-- Cabeçalho: mesmo gradiente da barra lateral do site. -->
-        <Grid Background="{StaticResource GradSide}" Padding="24,0" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="14">
+        <Grid Background="{StaticResource GradSide}" Padding="24,0" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="14">
             <Border BackgroundColor="White" StrokeThickness="0" StrokeShape="RoundRectangle 8"
                     Padding="8,4" VerticalOptions="Center">
                 <Image Source="logo_gp7.png" HeightRequest="26" Aspect="AspectFit" />
@@ -93,6 +22,16 @@
                     StrokeShape="RoundRectangle 999" BackgroundColor="#26FFFFFF" VerticalOptions="Center">
                 <Label x:Name="HeaderStatusLabel" Text="Pausado" FontFamily="SoraSemiBold" FontSize="12" TextColor="White" />
             </Border>
+            <!-- Quem está conectado e o nível no Conversor (vindo da API Central). -->
+            <VerticalStackLayout Grid.Column="4" VerticalOptions="Center" Spacing="0">
+                <Label x:Name="SessionUserLabel" FontFamily="SoraSemiBold" FontSize="12" TextColor="White"
+                       HorizontalTextAlignment="End" />
+                <Label x:Name="SessionRoleLabel" FontFamily="SoraRegular" FontSize="11" TextColor="#B3FFFFFF"
+                       HorizontalTextAlignment="End" />
+            </VerticalStackLayout>
+            <Button Grid.Column="5" Text="Sair" FontFamily="SoraSemiBold" FontSize="12" TextColor="White"
+                    BackgroundColor="#26FFFFFF" CornerRadius="16" Padding="14,4" HeightRequest="32"
+                    VerticalOptions="Center" Clicked="OnLogoutClicked" />
         </Grid>
 
         <ScrollView Grid.Row="1">
@@ -109,12 +48,213 @@
                            Style="{StaticResource Muted}" FontSize="14" />
                 </VerticalStackLayout>
 
-                <!-- Conexão -->
+                <!-- Abas -->
+                <Border Padding="5" StrokeThickness="1" Stroke="{StaticResource Line}"
+                        StrokeShape="RoundRectangle 14" BackgroundColor="White">
+                    <Grid ColumnDefinitions="*,*,*,*,*" ColumnSpacing="5">
+                        <Button x:Name="TabHomeButton" Grid.Column="0" Text="Início"
+                                Style="{StaticResource TabButton}" Clicked="OnTabClicked" />
+                        <Button x:Name="TabConversionButton" Grid.Column="1" Text="Conversão"
+                                Style="{StaticResource TabButton}" Clicked="OnTabClicked" />
+                        <Button x:Name="TabTablesButton" Grid.Column="2" Text="Tabelas"
+                                Style="{StaticResource TabButton}" Clicked="OnTabClicked" />
+                        <Button x:Name="TabLogsButton" Grid.Column="3" Text="Logs"
+                                Style="{StaticResource TabButton}" Clicked="OnTabClicked" />
+                        <Button x:Name="TabConfigButton" Grid.Column="4" Text="Configurações"
+                                Style="{StaticResource TabButton}" Clicked="OnTabClicked" />
+                    </Grid>
+                </Border>
+
+                <!-- Atividade: visível em todas as abas -->
+                <Border Padding="14,12" StrokeThickness="0" StrokeShape="RoundRectangle 12"
+                        BackgroundColor="{StaticResource Blue100}">
+                    <HorizontalStackLayout Spacing="10">
+                        <ActivityIndicator x:Name="BusyIndicator" IsVisible="False" IsRunning="False"
+                                           Color="{StaticResource Blue600}" HeightRequest="18" WidthRequest="18" />
+                        <Label x:Name="StatusLabel" Text="Pronto para configurar."
+                               FontFamily="SoraSemiBold" FontSize="13" TextColor="{StaticResource Blue700}"
+                               LineBreakMode="WordWrap" />
+                    </HorizontalStackLayout>
+                </Border>
+
+                <!-- Aba: Início (painel). Os blocos são preenchidos por MainPage.Inicio.cs. -->
+                <VerticalStackLayout x:Name="HomeTab" Spacing="22" IsVisible="False">
+                    <Border Style="{StaticResource Card}">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <VerticalStackLayout Spacing="2">
+                                <Label Text="USUÁRIO CONECTADO" Style="{StaticResource TileCaption}" />
+                                <Label x:Name="HomeUserLabel" FontFamily="SoraSemiBold" FontSize="18" TextColor="{StaticResource Ink}" />
+                                <Label x:Name="HomeUserDetailLabel" Style="{StaticResource Muted}" FontSize="12" />
+                            </VerticalStackLayout>
+                            <Border x:Name="HomeMonitorPill" Grid.Column="1" Padding="12,6" StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 999" VerticalOptions="Center">
+                                <Label x:Name="HomeMonitorLabel" FontFamily="SoraSemiBold" FontSize="12" />
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="14" RowSpacing="14">
+                        <Border Style="{StaticResource Tile}">
+                            <VerticalStackLayout Spacing="2">
+                                <Label Text="ARQUIVOS PROCESSADOS" Style="{StaticResource TileCaption}" />
+                                <Label x:Name="HomeProcessedLabel" Style="{StaticResource TileValue}" />
+                                <Label x:Name="HomeProcessedTotalLabel" Style="{StaticResource TileFoot}" />
+                            </VerticalStackLayout>
+                        </Border>
+                        <Border Grid.Column="1" Style="{StaticResource Tile}">
+                            <VerticalStackLayout Spacing="2">
+                                <Label Text="CONVERSÕES" Style="{StaticResource TileCaption}" />
+                                <Label x:Name="HomeConvertedLabel" Style="{StaticResource TileValue}" />
+                                <Label x:Name="HomeConvertedTotalLabel" Style="{StaticResource TileFoot}" />
+                            </VerticalStackLayout>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource Tile}">
+                            <VerticalStackLayout Spacing="2">
+                                <Label Text="ENVIADOS À API" Style="{StaticResource TileCaption}" />
+                                <Label x:Name="HomeSentLabel" Style="{StaticResource TileValue}" TextColor="{StaticResource Success}" />
+                                <Label x:Name="HomeSentTotalLabel" Style="{StaticResource TileFoot}" />
+                            </VerticalStackLayout>
+                        </Border>
+                        <Border Grid.Column="3" Style="{StaticResource Tile}">
+                            <VerticalStackLayout Spacing="2">
+                                <Label Text="ERROS" Style="{StaticResource TileCaption}" />
+                                <Label x:Name="HomeErrorsLabel" Style="{StaticResource TileValue}" />
+                                <Label x:Name="HomeErrorsTotalLabel" Style="{StaticResource TileFoot}" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                        <Border Style="{StaticResource Card}">
+                            <VerticalStackLayout Spacing="4">
+                                <Label Text="ÚLTIMA EXECUÇÃO" Style="{StaticResource TileCaption}" />
+                                <Label x:Name="HomeLastRunLabel" FontFamily="SoraSemiBold" FontSize="15" TextColor="{StaticResource Ink}" />
+                                <Label x:Name="HomeLastResultLabel" Style="{StaticResource Muted}" FontSize="12" LineBreakMode="WordWrap" />
+                            </VerticalStackLayout>
+                        </Border>
+                        <Border Grid.Column="1" Style="{StaticResource Card}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <VerticalStackLayout Spacing="4">
+                                    <Label Text="CONEXÃO COM A API" Style="{StaticResource TileCaption}" />
+                                    <Label x:Name="HomeApiLabel" FontFamily="SoraSemiBold" FontSize="15" TextColor="{StaticResource Ink}" />
+                                    <Label x:Name="HomeApiDetailLabel" Style="{StaticResource Muted}" FontSize="12" LineBreakMode="WordWrap" />
+                                </VerticalStackLayout>
+                                <Button x:Name="HomeApiCheckButton" Grid.Column="1" Text="Testar" Style="{StaticResource BtnSoft}"
+                                        VerticalOptions="Start" Clicked="OnCheckApiClicked" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+                    <Label Text="Números deste computador: os grandes são de hoje; os pequenos, desde a instalação."
+                           Style="{StaticResource Muted}" FontSize="12" />
+                </VerticalStackLayout>
+
+                <!-- Aba: Conversão (pastas monitoradas) -->
+                <VerticalStackLayout x:Name="ConversionTab" Spacing="22" IsVisible="False">
                 <Border Style="{StaticResource Card}">
                     <VerticalStackLayout Spacing="12">
-                        <Label Text="Conexão com o serviço" Style="{StaticResource CardTitle}" />
+                        <Label Text="Pastas monitoradas" Style="{StaticResource CardTitle}" />
                         <Label Style="{StaticResource Muted}"
-                               Text="Use a URL de gravação e uma chave de acesso criadas no painel do Conversor (endereço do serviço + /painel)." />
+                               Text="O app verifica os arquivos existentes e acompanha os novos ou alterados, inclusive em subpastas. A tabela de destino vem do nome da pasta do arquivo." />
+
+                        <HorizontalStackLayout Spacing="10">
+                            <Button x:Name="AddFolderButton"
+                                    Text="+  Adicionar pasta"
+                                    Style="{StaticResource BtnSoft}"
+                                    Clicked="OnAddFolderClicked" />
+                        </HorizontalStackLayout>
+                        <VerticalStackLayout x:Name="WatchedFoldersLayout" Spacing="8" />
+                        <Label x:Name="MonitorStatusLabel"
+                               Text="Salve a conexão para iniciar o monitoramento."
+                               Style="{StaticResource Muted}" FontSize="12" />
+                        <Button x:Name="MonitorToggleButton"
+                                Text="Iniciar monitoramento"
+                                Style="{StaticResource BtnPrimary}"
+                                Clicked="OnMonitorToggleClicked"
+                                HeightRequest="46" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="Como funciona" Style="{StaticResource CardTitle}" />
+                        <Label Style="{StaticResource StepText}" Text="1. Salve a planilha (CSV, XLS ou XLSX) dentro da pasta da tabela." />
+                        <Label Style="{StaticResource StepText}" Text="2. O app espera o arquivo terminar de ser gravado e envia para a API Central." />
+                        <Label Style="{StaticResource StepText}" Text="3. A API grava no banco do GP7 e confirma quantas linhas entraram." />
+                        <Label Style="{StaticResource StepText}" Text="4. O resultado aparece em Logs e em Tabelas. Arquivo que não mudou não é enviado de novo." />
+                    </VerticalStackLayout>
+                </Border>
+                </VerticalStackLayout>
+
+                <!-- Aba: Tabelas geradas -->
+                <VerticalStackLayout x:Name="TablesTab" Spacing="22" IsVisible="False">
+                    <Border Style="{StaticResource Card}">
+                        <VerticalStackLayout Spacing="12">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <VerticalStackLayout Spacing="4">
+                                    <Label Text="Tabelas geradas" Style="{StaticResource CardTitle}" />
+                                    <Label Style="{StaticResource Muted}"
+                                           Text="Tabelas que o Conversor gravou no banco do GP7, com os arquivos de cada uma." />
+                                </VerticalStackLayout>
+                                <Button x:Name="RefreshTablesButton" Grid.Column="1" Text="Atualizar"
+                                        Style="{StaticResource BtnSoft}" Clicked="OnRefreshTablesClicked"
+                                        VerticalOptions="Start" />
+                            </Grid>
+                            <Label x:Name="TablesStatusLabel" Style="{StaticResource Muted}" FontSize="12"
+                                   Text="Clique em Atualizar para consultar o serviço." />
+                            <VerticalStackLayout x:Name="TablesLayout" Spacing="10" />
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+
+                <!-- Aba: Logs -->
+                <VerticalStackLayout x:Name="LogsTab" Spacing="22" IsVisible="False">
+                    <Border Style="{StaticResource Card}">
+                        <VerticalStackLayout Spacing="12">
+                            <Label Text="Logs" Style="{StaticResource CardTitle}" />
+                            <Label Style="{StaticResource Muted}"
+                                   Text="Tudo o que o app fez: envios, falhas e mudanças no monitoramento. O mais recente fica no topo; o histórico completo fica salvo em arquivo, um por dia." />
+                            <HorizontalStackLayout Spacing="10">
+                                <Button Text="Abrir pasta de logs" Style="{StaticResource BtnSoft}"
+                                        Clicked="OnOpenLogsFolderClicked" />
+                                <Button Text="Limpar lista" Style="{StaticResource BtnSoft}"
+                                        Clicked="OnClearLogsClicked" />
+                            </HorizontalStackLayout>
+                            <!-- Filtros: o nível e a busca valem para a lista da tela (o arquivo guarda tudo). -->
+                            <FlexLayout Wrap="Wrap" AlignItems="Center">
+                                <Button x:Name="LogFilterAll" Text="Todos" Style="{StaticResource Chip}" Clicked="OnLogFilterClicked" Margin="0,0,6,6" />
+                                <Button x:Name="LogFilterError" Text="Erros" Style="{StaticResource Chip}" Clicked="OnLogFilterClicked" Margin="0,0,6,6" />
+                                <Button x:Name="LogFilterWarning" Text="Avisos" Style="{StaticResource Chip}" Clicked="OnLogFilterClicked" Margin="0,0,6,6" />
+                                <Button x:Name="LogFilterOk" Text="OK" Style="{StaticResource Chip}" Clicked="OnLogFilterClicked" Margin="0,0,6,6" />
+                                <Button x:Name="LogFilterClean" Text="Limpeza" Style="{StaticResource Chip}" Clicked="OnLogFilterClicked" Margin="0,0,6,6" />
+                            </FlexLayout>
+                            <Entry x:Name="LogSearchEntry" Placeholder="Buscar por arquivo, tabela ou mensagem"
+                                   BackgroundColor="{StaticResource SoftBg}" FontFamily="SoraRegular" FontSize="13"
+                                   ClearButtonVisibility="WhileEditing" TextChanged="OnLogSearchChanged" />
+                            <Label x:Name="LogCountLabel" Style="{StaticResource Muted}" FontSize="12" />
+                            <VerticalStackLayout x:Name="LogsLayout" Spacing="0" />
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+
+                <!-- Aba: Configurações -->
+                <VerticalStackLayout x:Name="ConfigTab" Spacing="22">
+
+                <!-- Conta (API Central) -->
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="Conta" Style="{StaticResource CardTitle}" />
+                        <Label x:Name="AccountLabel" Style="{StaticResource StepText}" LineBreakMode="WordWrap" />
+                        <Label x:Name="AccountApiLabel" Style="{StaticResource Muted}" FontSize="12" LineBreakMode="WordWrap" />
+                        <Label Style="{StaticResource Muted}" FontSize="12"
+                               Text="Login, permissões e empresa vêm da API Central GP7. Para trocar de usuário ou de empresa, use Sair no topo da tela." />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Conexão de envio (transição: até o envio passar para a API Central) -->
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="Conexão de envio" Style="{StaticResource CardTitle}" />
+                        <Label Style="{StaticResource Muted}"
+                               Text="Temporário: os arquivos ainda são gravados pelo serviço Conversor. Use a URL de gravação e uma chave de acesso criadas no painel do Conversor (endereço do serviço + /painel). Numa próxima versão o envio passa a usar só o seu login." />
 
                         <Label Text="URL de gravação" Style="{StaticResource FieldLabel}" Margin="0,6,0,0" />
                         <Entry x:Name="ApiUrlEntry"
@@ -147,81 +287,36 @@
                     </VerticalStackLayout>
                 </Border>
 
-                <!-- Pastas -->
+                <!-- Pasta modelo -->
                 <Border Style="{StaticResource Card}">
                     <VerticalStackLayout Spacing="12">
-                        <Label Text="Pastas monitoradas" Style="{StaticResource CardTitle}" />
+                        <Label Text="Pasta modelo" Style="{StaticResource CardTitle}" />
                         <Label Style="{StaticResource Muted}"
-                               Text="O app verifica os arquivos existentes e acompanha os novos ou alterados, inclusive em subpastas. A tabela de destino vem do nome da pasta do arquivo." />
-
-                        <HorizontalStackLayout Spacing="10">
-                            <Button x:Name="AddFolderButton"
-                                    Text="+  Adicionar pasta"
-                                    Style="{StaticResource BtnSoft}"
-                                    Clicked="OnAddFolderClicked" />
-                            <Button x:Name="DownloadTemplateButton"
-                                    Text="Baixar modelo de pastas"
-                                    Style="{StaticResource BtnSoft}"
-                                    Clicked="OnDownloadTemplateClicked" />
-                        </HorizontalStackLayout>
-                        <Label Style="{StaticResource Muted}" FontSize="12"
-                               Text="O modelo cria uma pasta para cada base do GP7, com o arquivo-modelo e um LEIA-ME com os nomes de arquivo e colunas esperados. Arquivos que já existem na pasta não são alterados." />
-                        <VerticalStackLayout x:Name="WatchedFoldersLayout" Spacing="8" />
-                        <Label x:Name="MonitorStatusLabel"
-                               Text="Salve a conexão para iniciar o monitoramento."
-                               Style="{StaticResource Muted}" FontSize="12" />
-                        <Button x:Name="MonitorToggleButton"
-                                Text="Iniciar monitoramento"
+                               Text="Baixe a estrutura de pastas que o GP7 lê: uma pasta para cada base, com um LEIA-ME e um arquivo-modelo com as colunas atuais do banco. Salve as planilhas dentro da pasta certa; o nome da pasta define a tabela de destino." />
+                        <Border Style="{StaticResource Step}">
+                            <VerticalStackLayout Spacing="4">
+                                <Label Text="📁  Pasta escolhida" Style="{StaticResource StepText}" FontFamily="SoraSemiBold" />
+                                <Label Text="      📄  LEIA-ME.txt" Style="{StaticResource StepText}" />
+                                <Label Text="      📁  Bees_Force" Style="{StaticResource StepText}" />
+                                <Label Text="            📄  LEIA-ME.txt" Style="{StaticResource StepText}" />
+                                <Label Text="            📄  .MODELO - 2026-12_817260.xlsx" Style="{StaticResource StepText}" />
+                                <Label Text="      📁  cesta_pdt" Style="{StaticResource StepText}" />
+                                <Label Text="      📁  idade" Style="{StaticResource StepText}" />
+                                <Label Text="      📁  …  (uma pasta para cada base do GP7)" Style="{StaticResource StepText}" TextColor="{StaticResource InkMuted}" />
+                            </VerticalStackLayout>
+                        </Border>
+                        <Button x:Name="DownloadTemplateButton"
+                                Text="Baixar pasta modelo"
                                 Style="{StaticResource BtnPrimary}"
-                                Clicked="OnMonitorToggleClicked"
-                                HeightRequest="46" />
+                                Clicked="OnDownloadTemplateClicked"
+                                HorizontalOptions="Start" />
+                        <Label Style="{StaticResource Muted}" FontSize="12"
+                               Text="Arquivos que já existem na pasta não são alterados. Os modelos começam com &quot;.&quot; e nunca são enviados; só as planilhas que você salvar." />
                     </VerticalStackLayout>
                 </Border>
+                </VerticalStackLayout>
 
-                <!-- Atividade e fluxo -->
-                <Border Style="{StaticResource Card}">
-                    <VerticalStackLayout Spacing="10">
-                        <Label Text="Atividade" Style="{StaticResource CardTitle}" />
-                        <Border Padding="14,12" StrokeThickness="0" StrokeShape="RoundRectangle 12"
-                                BackgroundColor="{StaticResource Blue100}">
-                            <HorizontalStackLayout Spacing="10">
-                                <ActivityIndicator x:Name="BusyIndicator" IsVisible="False" IsRunning="False"
-                                                   Color="{StaticResource Blue600}" HeightRequest="18" WidthRequest="18" />
-                                <Label x:Name="StatusLabel" Text="Pronto para configurar."
-                                       FontFamily="SoraSemiBold" FontSize="13" TextColor="{StaticResource Blue700}"
-                                       LineBreakMode="WordWrap" />
-                            </HorizontalStackLayout>
-                        </Border>
-
-                        <Label Text="Como funciona" Style="{StaticResource FieldLabel}" Margin="0,8,0,0" />
-                        <Border Style="{StaticResource Step}">
-                            <HorizontalStackLayout Spacing="6">
-                                <Label Text="1" Style="{StaticResource StepNum}" />
-                                <Label Text="Crie uma chave no painel e configure a URL e a chave aqui." Style="{StaticResource StepText}" />
-                            </HorizontalStackLayout>
-                        </Border>
-                        <Border Style="{StaticResource Step}">
-                            <HorizontalStackLayout Spacing="6">
-                                <Label Text="2" Style="{StaticResource StepNum}" />
-                                <Label Text="O app acompanha arquivos CSV e Excel novos ou alterados nas pastas." Style="{StaticResource StepText}" />
-                            </HorizontalStackLayout>
-                        </Border>
-                        <Border Style="{StaticResource Step}">
-                            <HorizontalStackLayout Spacing="6">
-                                <Label Text="3" Style="{StaticResource StepNum}" />
-                                <Label Text="Cada arquivo é enviado ao serviço com a sua chave (HTTPS)." Style="{StaticResource StepText}" />
-                            </HorizontalStackLayout>
-                        </Border>
-                        <Border Style="{StaticResource Step}">
-                            <HorizontalStackLayout Spacing="6">
-                                <Label Text="4" Style="{StaticResource StepNum}" />
-                                <Label Text="O servidor converte, normaliza e grava no PostgreSQL." Style="{StaticResource StepText}" />
-                            </HorizontalStackLayout>
-                        </Border>
-                    </VerticalStackLayout>
-                </Border>
-
-                <Label Text="Formatos aceitos: CSV, XLS, XLSX, XLSM e XLSB · até 50 MB por arquivo · o app precisa ficar aberto para monitorar."
+                <Label Text="Formatos aceitos: CSV, XLS, XLSX, XLSM e XLSB · até 50 MB por arquivo · ao fechar a janela, o app continua monitorando no ícone da bandeja (perto do relógio)."
                        Style="{StaticResource Muted}" FontSize="12"
                        HorizontalTextAlignment="Center" />
             </VerticalStackLayout>

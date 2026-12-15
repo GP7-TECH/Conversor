@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ConversorDesktop.Services;
 
 namespace ConversorDesktop;
 
@@ -28,6 +29,8 @@ public partial class MainPage : ContentPage
         new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _uploadGate = new(1, 1);
     private readonly Dictionary<string, string> _processedFiles = new(StringComparer.OrdinalIgnoreCase);
+    // Falhas já contadas no painel (caminho|impressão do arquivo): a nova tentativa do mesmo arquivo não conta de novo.
+    private readonly HashSet<string> _countedErrors = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _monitorCancellation;
     private bool _initialized;
     private bool _isMonitoring;
@@ -35,15 +38,26 @@ public partial class MainPage : ContentPage
     public MainPage()
     {
         InitializeComponent();
+        InitHome();
+        Sessao.Atual.PermissaoMudou += OnPermissionChanged;
+        Sessao.Atual.SessaoEncerrada += OnSessionEnded;
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        RenderSession();
         if (_initialized)
+        {
+            // Voltou do login (outro usuário ou o mesmo): retoma o monitoramento que a saída parou.
+            if (_watchedFolders.Count > 0 && HasConnectionSettings() && !_isMonitoring)
+                StartMonitoring();
             return;
+        }
 
         _initialized = true;
+        LoadLogHistory();
+        AddLog("App iniciado.");
         ApiUrlEntry.Text = Preferences.Default.Get(ApiUrlPreference, string.Empty);
         LoadWatchedFolders();
         LoadProcessedFiles();
@@ -58,10 +72,56 @@ public partial class MainPage : ContentPage
 
         RenderWatchedFolders();
         if (_watchedFolders.Count > 0 && HasConnectionSettings())
+        {
             StartMonitoring();
+            StatusLabel.Text = "Monitorando: arquivos novos ou alterados são enviados automaticamente.";
+        }
         else
             UpdateMonitorStatus();
+        // Já configurado: abre no painel Início; senão, nas Configurações.
+        SelectTab(_watchedFolders.Count > 0 && HasConnectionSettings() ? Tab.Home : Tab.Config);
     }
+
+    private void RenderSession()
+    {
+        var sessao = Sessao.Atual;
+        SessionUserLabel.Text = sessao.Usuario?.Nome ?? "";
+        SessionRoleLabel.Text = sessao.Permissao?.NivelExibicao ?? "";
+        RenderHome();
+    }
+
+    private async void OnLogoutClicked(object? sender, EventArgs e)
+    {
+        if (!await DisplayAlertAsync("Sair", "Ao sair, o Conversor para de monitorar as pastas até alguém entrar de novo.",
+                "Sair", "Cancelar"))
+            return;
+        StopMonitoring();
+        AddLog($"Sessão encerrada por {Sessao.Atual.Usuario?.Nome}.");
+        await Sessao.Atual.SairAsync();
+        await LoginPage.VoltarAsync(null);
+    }
+
+    /// <summary>Verificação periódica da API: revogado no Painel DEV, o app para na hora e volta ao login.</summary>
+    private async void OnPermissionChanged(PermissaoConversor permissao)
+    {
+        RenderSession();
+        if (permissao.Permitido)
+        {
+            AddLog($"Nível no Conversor alterado para {permissao.NivelExibicao}.");
+            return;
+        }
+        StopMonitoring();
+        AddLog("ERRO: o acesso ao Conversor foi revogado. Monitoramento parado.");
+        await LoginPage.VoltarAsync("Seu acesso ao Conversor foi revogado.");
+    }
+
+    // Pode vir da thread de um envio (renovação do token falhou): a tela só é mexida na thread principal.
+    private void OnSessionEnded(string motivo) => MainThread.BeginInvokeOnMainThread(async () =>
+    {
+        StopMonitoring();
+        AddLog($"ERRO: {motivo} Monitoramento parado.");
+        await LoginPage.VoltarAsync(motivo);
+    });
 
     private async void OnSaveSettingsClicked(object? sender, EventArgs e)
     {
@@ -576,13 +636,17 @@ public partial class MainPage : ContentPage
     private async Task UploadIfChangedAsync(string path, CancellationToken cancellationToken)
     {
         await _uploadGate.WaitAsync(cancellationToken);
+        string? fingerprint = null;
         try
         {
+            if (!Sessao.Atual.Liberado)
+                return;
+
             var fileInfo = new FileInfo(path);
             if (!fileInfo.Exists || fileInfo.Length == 0 || fileInfo.Length > MaxFileSize)
                 return;
 
-            var fingerprint = $"{fileInfo.Length}:{fileInfo.LastWriteTimeUtc.Ticks}";
+            fingerprint = $"{fileInfo.Length}:{fileInfo.LastWriteTimeUtc.Ticks}";
             if (_processedFiles.TryGetValue(path, out var previousFingerprint)
                 && previousFingerprint == fingerprint)
             {
@@ -641,8 +705,10 @@ public partial class MainPage : ContentPage
                     SaveProcessedFiles();
                 }
 
-                SetStatus($"Falha ao gravar {fileInfo.Name} ({statusCode}): {ReadApiError(responseBody)}"
+                var reason = ReadApiError(responseBody);
+                SetStatus($"Falha ao gravar {fileInfo.Name} ({statusCode}): {reason}"
                     + (permanent ? " Será enviado de novo quando o arquivo for alterado." : " Nova tentativa em instantes."));
+                CountError(path, fingerprint, $"recusado pelo serviço ({statusCode})");
                 return;
             }
 
@@ -652,11 +718,19 @@ public partial class MainPage : ContentPage
             var rowCount = root.GetProperty("linhas_processadas").ToString();
             _processedFiles[path] = fingerprint;
             SaveProcessedFiles();
+            _countedErrors.RemoveWhere(k => k.StartsWith(path + "|", StringComparison.OrdinalIgnoreCase));
+            Estatisticas.Atual.RegistrarGravado(fileInfo.Name, table, rowCount);
             SetStatus($"{fileInfo.Name}: {rowCount} linhas gravadas em {table}.");
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                if (TablesTab.IsVisible)
+                    _ = LoadTablesAsync();
+            });
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             SetStatus($"O envio de {Path.GetFileName(path)} excedeu o tempo limite; será tentado novamente.");
+            CountError(path, fingerprint, "tempo limite do envio");
         }
         catch (OperationCanceledException)
         {
@@ -664,24 +738,35 @@ public partial class MainPage : ContentPage
         catch (HttpRequestException)
         {
             SetStatus("Não foi possível conectar ao serviço. Verifique a URL e a rede.");
+            CountError(path, fingerprint, "sem conexão com o serviço");
         }
         catch (IOException)
         {
             SetStatus($"Não foi possível ler {Path.GetFileName(path)}; será tentado novamente.");
+            CountError(path, fingerprint, "arquivo não pôde ser lido");
         }
         catch (JsonException)
         {
             SetStatus("A API respondeu em um formato inesperado. Consulte os logs do serviço.");
+            CountError(path, fingerprint, "resposta inesperada do serviço");
         }
         catch (InvalidOperationException)
         {
             SetStatus("A API respondeu em um formato inesperado. Consulte os logs do serviço.");
+            CountError(path, fingerprint, "resposta inesperada do serviço");
         }
         finally
         {
             SetBusy(false);
             _uploadGate.Release();
         }
+    }
+
+    /// <summary>Conta a falha no painel Início uma vez por versão do arquivo (as novas tentativas não somam).</summary>
+    private void CountError(string path, string? fingerprint, string reason)
+    {
+        if (_countedErrors.Add($"{path}|{fingerprint}"))
+            Estatisticas.Atual.RegistrarErro(Path.GetFileName(path), reason);
     }
 
     private void LoadWatchedFolders()
@@ -787,8 +872,10 @@ public partial class MainPage : ContentPage
         }
     }
 
+    // Sem login com o Conversor liberado pela API Central, nada é monitorado nem enviado.
     private bool HasConnectionSettings() =>
-        !string.IsNullOrWhiteSpace(ApiUrlEntry.Text)
+        Sessao.Atual.Liberado
+        && !string.IsNullOrWhiteSpace(ApiUrlEntry.Text)
         && !string.IsNullOrWhiteSpace(ApiKeyEntry.Text);
 
     private void UpdateMonitorStatus()
@@ -804,19 +891,29 @@ public partial class MainPage : ContentPage
         else
         {
             MonitorToggleButton.Text = "Iniciar monitoramento";
-            if (Resources.TryGetValue("GradBtn", out var gradient) && gradient is Brush brush)
+            if (Application.Current?.Resources.TryGetValue("GradBtn", out var gradient) == true && gradient is Brush brush)
                 MonitorToggleButton.Background = brush;
             HeaderStatusLabel.Text = "Pausado";
             HeaderStatusPill.BackgroundColor = Color.FromArgb("#26FFFFFF");
             SetMonitorStatus("Monitoramento pausado.");
         }
+#if WINDOWS
+        WinUI.TrayIcon.SetTooltip(_isMonitoring ? $"monitorando {_watchedFolders.Count} pasta(s)" : "pausado");
+#endif
+        RenderHome();
     }
 
-    private void SetMonitorStatus(string message) =>
+    private void SetMonitorStatus(string message)
+    {
+        AddLog(message);
         MainThread.BeginInvokeOnMainThread(() => MonitorStatusLabel.Text = message);
+    }
 
-    private void SetStatus(string message) =>
+    private void SetStatus(string message)
+    {
+        AddLog(message);
         MainThread.BeginInvokeOnMainThread(() => StatusLabel.Text = message);
+    }
 
     private void SetConnectionStatus(string message, Color color) =>
         MainThread.BeginInvokeOnMainThread(() =>

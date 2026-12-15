@@ -1,11 +1,18 @@
 <Shell
     x:Class="ConversorDesktop.AppShell"
     xmlns:local="clr-namespace:ConversorDesktop"
-    Title="Conversor GP7">
+    Title="Conversor GP7"
+    Shell.FlyoutBehavior="Disabled">
+
+    <!-- Abre sempre no login: a tela principal só aparece com a permissão confirmada pela API Central. -->
+    <ShellContent
+        Title="Entrar"
+        ContentTemplate="{DataTemplate local:LoginPage}"
+        Route="login" />
 
     <ShellContent
         Title="Conversor"
         ContentTemplate="{DataTemplate local:MainPage}"
-        Route="MainPage" />
+        Route="main" />
 
 </Shell>
