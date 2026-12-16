@@ -151,7 +151,7 @@ public static partial class Inferencia
         var n = (double)digitos.Count;
 
         foreach (var (tamanho, nome, validador) in new (int, string, Func<string, bool>)[]
-                     { (11, "CPF", CpfValido), (14, "CNPJ", CnpjValido) })
+                        { (11, "CPF", CpfValido), (14, "CNPJ", CnpjValido) })
         {
             var noTamanho = digitos.Where(d => d.Length == tamanho).ToList();
             if (noTamanho.Count / n < LimiarComprimentoConsistente)
