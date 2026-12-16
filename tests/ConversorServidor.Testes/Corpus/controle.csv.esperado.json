@@ -1,0 +1,83 @@
+{
+ "arquivo": "controle.csv",
+ "erro": null,
+ "colunas": [
+  "a",
+  "b"
+ ],
+ "linhas": 20,
+ "decisoes": {
+  "a": {
+   "tipo": "VARCHAR",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": 255,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "UNKNOWN"
+  },
+  "b": {
+   "tipo": "VARCHAR",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": 255,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "UNKNOWN"
+  }
+ },
+ "valores": {
+  "a": [
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004",
+   "x\u0001\u0002\u0003\u0004"
+  ],
+  "b": [
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ]
+ },
+ "anomalias": {},
+ "estrutura": {
+  "colunas_vazias": [],
+  "lixo": 0,
+  "vazias": 0,
+  "truncado": false
+ },
+ "veredito": "STRICT_OK"
+}

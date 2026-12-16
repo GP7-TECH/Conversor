@@ -1,7 +1,7 @@
-__pycache__/
-*.pyc
-*.pyo
-.pytest_cache/
 .env
 *.log
-erros_dump.txt
+bin/
+obj/
+.vs/
+*.user
+TestResults/

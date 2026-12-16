@@ -1,17 +1,14 @@
-# Conversor GP7 — projeto proprio, separado da API e do app.
+# Conversor GP7 — projeto próprio, separado da API e do app.
 #
-#   docker compose up -d --build                      # API de gravacao + painel de chaves
-#   docker compose --profile pasta up -d --build      # + monitor de pasta (watchdog) no servidor
+#   docker compose up -d --build
 #
-# Painel:  http://127.0.0.1:8020/painel  (entra com CONVERSOR_ADMIN_TOKEN do .env)
-# Gravacao: POST <url>/ingest com uma chave criada no painel (Bearer).
+# Gravação: POST <url>/ingest com o login do app Conversor (Bearer da API Central + X-Empresa-Id).
+# Não há chave a cadastrar nem banco: o serviço converte o arquivo e entrega as linhas à API Central,
+# que confere a permissão do usuário e grava.
 #
-# A porta fica presa a 127.0.0.1. Para o app desktop gravar de outra maquina, publique
+# A porta fica presa a 127.0.0.1. Para o app desktop gravar de outra máquina, publique
 # pelo proxy HTTPS (infra/gp7-proxy: conversor.gp7distribuidora.io), que entra na rede
-# gp7conversor_default criada aqui - por isso o nome fixo.
-#
-# O banco vem de DB_URI no .env (o mesmo Postgres em que o monitor grava). As chaves
-# ficam nele, na tabela tb_conversor_chaves (so' o SHA-256 de cada chave).
+# gp7conversor_default criada aqui — por isso o nome fixo.
 name: gp7conversor
 
 services:
@@ -23,25 +20,11 @@ services:
     ports:
       - "127.0.0.1:${CONVERSOR_PORTA:-8020}:8000"
     healthcheck:
-      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)" ]
+      test: [ "CMD", "dotnet", "ConversorServidor.dll", "--saude" ]
       interval: 30s
       timeout: 6s
       retries: 3
       start_period: 20s
-    restart: unless-stopped
-
-  # Monitor de pasta no servidor. Desligado por padrao: com o app desktop, quem
-  # vigia as pastas e' o proprio computador do usuario.
-  conversor-pasta:
-    profiles: [ "pasta" ]
-    image: gp7conversor
-    command: [ "python", "conversor_db.py" ]
-    env_file: .env
-    volumes:
-      - "${PASTA_DADOS:-./dados}:/dados"
-    depends_on:
-      conversor-api:
-        condition: service_started
     restart: unless-stopped
 
 networks:

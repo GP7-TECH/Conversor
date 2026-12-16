@@ -1,0 +1,57 @@
+{
+ "arquivo": "cabecalho_sujo.csv",
+ "erro": null,
+ "colunas": [
+  "sep",
+  "coluna_sem_nome_1"
+ ],
+ "linhas": 7,
+ "decisoes": {
+  "sep": {
+   "tipo": "VARCHAR",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": 255,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "UNKNOWN"
+  },
+  "coluna_sem_nome_1": {
+   "tipo": "VARCHAR",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": 255,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "UNKNOWN"
+  }
+ },
+ "valores": {
+  "sep": [
+   "codigo",
+   "1",
+   null,
+   "7",
+   "9",
+   "",
+   "16"
+  ],
+  "coluna_sem_nome_1": [
+   "codigo",
+   "2",
+   null,
+   "8",
+   "10",
+   "",
+   "17"
+  ]
+ },
+ "anomalias": {},
+ "estrutura": {
+  "colunas_vazias": [],
+  "lixo": 0,
+  "vazias": 0,
+  "truncado": false
+ },
+ "veredito": "STRICT_OK"
+}

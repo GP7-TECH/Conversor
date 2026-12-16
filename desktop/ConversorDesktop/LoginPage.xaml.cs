@@ -32,6 +32,7 @@ public partial class LoginPage : ContentPage
         base.OnAppearing();
         LoginEntry.Text = string.IsNullOrEmpty(LoginEntry.Text) ? Sessao.UltimoLogin : LoginEntry.Text;
         ApiCentralEntry.Text = Sessao.Api.BaseUrl;
+        ServicoEntry.Text = ServicoConversor.BaseUrl;
 
         if (_avisoPendente is { } aviso)
         {
@@ -199,10 +200,20 @@ public partial class LoginPage : ContentPage
             ApiStatusLabel.Text = erro;
             return;
         }
+        if (!ApiCentral.UrlValida(ServicoEntry.Text, out erro))
+        {
+            ApiStatusLabel.Text = erro.Replace("api.gp7distribuidora.io", "conversor.gp7distribuidora.io");
+            return;
+        }
+        ServicoConversor.BaseUrl = ServicoEntry.Text!;
         await TrocarApiAsync(ApiCentralEntry.Text!);
     }
 
-    private async void OnResetApiClicked(object? sender, EventArgs e) => await TrocarApiAsync(ApiCentral.UrlPadrao);
+    private async void OnResetApiClicked(object? sender, EventArgs e)
+    {
+        ServicoConversor.BaseUrl = ServicoConversor.UrlPadrao;
+        await TrocarApiAsync(ApiCentral.UrlPadrao);
+    }
 
     private async Task TrocarApiAsync(string url)
     {
@@ -210,10 +221,12 @@ public partial class LoginPage : ContentPage
             await Sessao.SairAsync();     // o token de uma API não vale na outra
         Sessao.Api.BaseUrl = url;
         ApiCentralEntry.Text = Sessao.Api.BaseUrl;
+        ServicoEntry.Text = ServicoConversor.BaseUrl;
         ApiStatusLabel.Text = "Testando...";
-        ApiStatusLabel.Text = await Sessao.Api.SaudavelAsync()
-            ? "API Central respondeu. Pode entrar."
-            : "A API não respondeu nesse endereço.";
+        var api = await Sessao.Api.SaudavelAsync();
+        var servico = await ServicoConversor.SaudavelAsync();
+        ApiStatusLabel.Text = (api ? "API Central respondeu. " : "A API Central não respondeu nesse endereço. ")
+            + (servico ? "Serviço de gravação respondeu." : "O serviço de gravação não respondeu nesse endereço.");
         if (!LoginPanel.IsVisible)
             MostrarLogin(null);
     }

@@ -36,7 +36,7 @@ public partial class MainPage
         AccountLabel.Text = sessao.Usuario is { } conta
             ? $"{conta.Nome} ({conta.Email}) · {sessao.Empresa?.Exibicao} · nível {sessao.Permissao?.NivelExibicao}"
             : "Não conectado.";
-        AccountApiLabel.Text = $"API Central: {sessao.Api.BaseUrl} · versão do app {Versao.Atual}";
+        AccountApiLabel.Text = $"API Central: {sessao.Api.BaseUrl} · envio: {ServicoConversor.BaseUrl}/ingest · versão do app {Versao.Atual}";
 
         HomeMonitorLabel.Text = _isMonitoring ? $"Monitorando {_watchedFolders.Count} pasta(s)" : "Monitoramento pausado";
         HomeMonitorLabel.TextColor = _isMonitoring ? SuccessColor : WarnColor;

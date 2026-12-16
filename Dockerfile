@@ -1,32 +1,20 @@
-# Conversor GP7 — monitora uma pasta (watchdog) e joga os arquivos no
-# LiveFolder (Postgres). O .env NÃO entra na imagem — é injetado em runtime
-# (env_file no docker-compose).
-FROM python:3.12-slim
+# Conversor GP7 — serviço de gravação (C#/.NET): recebe as planilhas do app desktop em POST /ingest
+# e grava no Postgres. O .env NÃO entra na imagem: é injetado em runtime (env_file no docker-compose).
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY servidor/ConversorServidor.csproj servidor/
+RUN dotnet restore servidor/ConversorServidor.csproj
+COPY servidor/ servidor/
+RUN dotnet publish servidor/ConversorServidor.csproj -c Release --no-restore -o /app
 
-ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    TZ=America/Belem
-
-WORKDIR /app
-
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+ENV TZ=America/Belem \
+    PORTA=8000 \
+    DOTNET_gcServer=0
 RUN apt-get update && apt-get install -y --no-install-recommends tzdata \
     && rm -rf /var/lib/apt/lists/*
-
-COPY requirements.txt .
-RUN pip install -r requirements.txt
-
-COPY conversor_db.py control.py chaves.py modelo_pastas.py ./
-COPY livefolder/ ./livefolder/
-COPY painel/ ./painel/
-
-# PASTA_MONITORADA aponta pra dentro do container — o compose bind-monta a
-# pasta real (planilhas/CSVs) em /dados.
-ENV PASTA_MONITORADA=/dados
-
+WORKDIR /app
+COPY --from=build /app .
+USER $APP_UID
 EXPOSE 8000
-
-# Padrao: API de gravacao + painel de chaves. O monitor de pasta (watchdog) usa
-# a mesma imagem com: command: ["python", "conversor_db.py"] (ver docker-compose.yml).
-CMD ["uvicorn", "control:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+ENTRYPOINT ["dotnet", "ConversorServidor.dll"]

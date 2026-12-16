@@ -1,0 +1,52 @@
+{
+ "arquivo": "so_total.csv",
+ "erro": null,
+ "colunas": [
+  "a",
+  "b",
+  "c"
+ ],
+ "linhas": 0,
+ "decisoes": {
+  "a": {
+   "tipo": "TEXT",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "UNKNOWN"
+  },
+  "b": {
+   "tipo": "TEXT",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "UNKNOWN"
+  },
+  "c": {
+   "tipo": "TEXT",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "UNKNOWN"
+  }
+ },
+ "valores": {
+  "a": [],
+  "b": [],
+  "c": []
+ },
+ "anomalias": {},
+ "estrutura": {
+  "colunas_vazias": [],
+  "lixo": 1,
+  "vazias": 0,
+  "truncado": false
+ },
+ "veredito": "STRICT_OK"
+}

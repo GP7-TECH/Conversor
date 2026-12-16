@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.IO.Compression;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -11,7 +10,9 @@ namespace ConversorDesktop;
 public partial class MainPage : ContentPage
 {
     private const long MaxFileSize = 50 * 1024 * 1024;
-    private const string ApiUrlPreference = "conversor.api_url";
+    // Da versão 1.3 (URL + chave do painel do serviço): só para apagar do computador.
+    private const string LegacyApiUrlPreference = "conversor.api_url";
+    private const string LegacyApiKeyStorage = "conversor.api_key";
     private const string FoldersPreference = "conversor.watched_folders";
     private const string ProcessedFilesPreference = "conversor.processed_files";
     private static readonly TimeSpan QuietPeriod = TimeSpan.FromSeconds(2);
@@ -50,7 +51,7 @@ public partial class MainPage : ContentPage
         if (_initialized)
         {
             // Voltou do login (outro usuário ou o mesmo): retoma o monitoramento que a saída parou.
-            if (_watchedFolders.Count > 0 && HasConnectionSettings() && !_isMonitoring)
+            if (_watchedFolders.Count > 0 && CanSend() && !_isMonitoring)
                 StartMonitoring();
             return;
         }
@@ -58,20 +59,12 @@ public partial class MainPage : ContentPage
         _initialized = true;
         LoadLogHistory();
         AddLog("App iniciado.");
-        ApiUrlEntry.Text = Preferences.Default.Get(ApiUrlPreference, string.Empty);
         LoadWatchedFolders();
         LoadProcessedFiles();
-        try
-        {
-            ApiKeyEntry.Text = await SecureStorage.Default.GetAsync("conversor.api_key") ?? string.Empty;
-        }
-        catch (Exception)
-        {
-            SetStatus("Não foi possível acessar o cofre seguro do Windows. Verifique a configuração local.");
-        }
+        ForgetLegacyKey();
 
         RenderWatchedFolders();
-        if (_watchedFolders.Count > 0 && HasConnectionSettings())
+        if (_watchedFolders.Count > 0 && CanSend())
         {
             StartMonitoring();
             StatusLabel.Text = "Monitorando: arquivos novos ou alterados são enviados automaticamente.";
@@ -79,7 +72,7 @@ public partial class MainPage : ContentPage
         else
             UpdateMonitorStatus();
         // Já configurado: abre no painel Início; senão, nas Configurações.
-        SelectTab(_watchedFolders.Count > 0 && HasConnectionSettings() ? Tab.Home : Tab.Config);
+        SelectTab(_watchedFolders.Count > 0 && CanSend() ? Tab.Home : Tab.Config);
     }
 
     private void RenderSession()
@@ -123,95 +116,16 @@ public partial class MainPage : ContentPage
         await LoginPage.VoltarAsync(motivo);
     });
 
-    private async void OnSaveSettingsClicked(object? sender, EventArgs e)
+    /// <summary>A chave da versão 1.3 não é mais usada (o envio usa o login): sai do cofre e das preferências.</summary>
+    private static void ForgetLegacyKey()
     {
-        if (!TryGetEndpoint(out var endpoint, out var error))
-        {
-            SetConnectionStatus(error, ErrorColor);
-            return;
-        }
-
-        var apiKey = ApiKeyEntry.Text?.Trim();
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            SetConnectionStatus("Informe a chave de acesso.", ErrorColor);
-            return;
-        }
-
+        Preferences.Default.Remove(LegacyApiUrlPreference);
         try
         {
-            Preferences.Default.Set(ApiUrlPreference, endpoint);
-            await SecureStorage.Default.SetAsync("conversor.api_key", apiKey);
-            ApiUrlEntry.Text = endpoint;
+            SecureStorage.Default.Remove(LegacyApiKeyStorage);
         }
         catch (Exception)
         {
-            SetConnectionStatus("Não foi possível salvar as configurações no Windows.", ErrorColor);
-            return;
-        }
-
-        SaveSettingsButton.IsEnabled = false;
-        SetConnectionStatus("Conexão salva. Testando a chave no serviço...", MutedColor);
-        try
-        {
-            var (ok, message) = await VerifyConnectionAsync(endpoint, apiKey);
-            SetConnectionStatus(message, ok ? SuccessColor : ErrorColor);
-            SetStatus(ok ? "Conexão com o serviço confirmada." : message);
-        }
-        finally
-        {
-            SaveSettingsButton.IsEnabled = true;
-        }
-
-        if (_watchedFolders.Count > 0 && !_isMonitoring)
-            StartMonitoring();
-    }
-
-    private static async Task<(bool Ok, string Message)> VerifyConnectionAsync(string endpoint, string apiKey)
-    {
-        var verifyUrl = $"{BaseUrlFromEndpoint(endpoint)}/verificar";
-        try
-        {
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-            using var request = new HttpRequestMessage(HttpMethod.Get, verifyUrl);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            using var response = await client.SendAsync(request);
-            if (response.IsSuccessStatusCode)
-                return (true, "Conexão salva e chave aceita pelo serviço.");
-
-            var body = await response.Content.ReadAsStringAsync();
-            return (int)response.StatusCode switch
-            {
-                401 => (false, "Conexão salva, mas o serviço recusou a chave (inválida ou revogada)."),
-                404 => (false, "Conexão salva, mas o endereço não é do serviço Conversor. Confira a URL."),
-                _ => (false, $"Conexão salva, mas o serviço respondeu {(int)response.StatusCode}: {ReadApiError(body)}")
-            };
-        }
-        catch (TaskCanceledException)
-        {
-            return (false, "Conexão salva, mas o serviço não respondeu a tempo.");
-        }
-        catch (HttpRequestException)
-        {
-            return (false, "Conexão salva, mas não foi possível alcançar o serviço. Verifique a URL e a rede.");
-        }
-    }
-
-    private async void OnOpenPanelClicked(object? sender, EventArgs e)
-    {
-        if (!TryGetEndpoint(out var endpoint, out var error))
-        {
-            SetConnectionStatus("Informe a URL de gravação para abrir o painel.", ErrorColor);
-            return;
-        }
-
-        try
-        {
-            await Launcher.Default.OpenAsync(new Uri($"{BaseUrlFromEndpoint(endpoint)}/painel"));
-        }
-        catch (Exception)
-        {
-            SetConnectionStatus("Não foi possível abrir o navegador.", ErrorColor);
         }
     }
 
@@ -272,7 +186,7 @@ public partial class MainPage : ContentPage
         RenderWatchedFolders();
         if (_isMonitoring)
             AddWatcher(fullPath);
-        else if (HasConnectionSettings())
+        else if (CanSend())
             StartMonitoring();
         else
             UpdateMonitorStatus();
@@ -286,17 +200,9 @@ public partial class MainPage : ContentPage
     /// </summary>
     private async void OnDownloadTemplateClicked(object? sender, EventArgs e)
     {
-        if (!TryGetEndpoint(out var endpoint, out var error))
+        if (!CanSend())
         {
-            SetConnectionStatus(error, ErrorColor);
-            SetStatus("Informe e salve a URL e a chave para baixar o modelo de pastas.");
-            return;
-        }
-
-        var apiKey = ApiKeyEntry.Text?.Trim();
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            SetStatus("Informe a chave de acesso para baixar o modelo de pastas.");
+            SetStatus("Entre com um usuário que tenha o Conversor liberado para baixar o modelo de pastas.");
             return;
         }
 
@@ -319,16 +225,12 @@ public partial class MainPage : ContentPage
         SetStatus("Baixando o modelo de pastas...");
         try
         {
-            using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
-            using var request = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrlFromEndpoint(endpoint)}/modelo-pastas");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            using var response = await client.SendAsync(request);
+            using var response = await ServicoConversor.GetAsync("/modelo-pastas");
             if (!response.IsSuccessStatusCode)
             {
                 var body = await response.Content.ReadAsStringAsync();
                 SetStatus((int)response.StatusCode switch
                 {
-                    401 => "O serviço recusou a chave (inválida ou revogada).",
                     404 => "Este serviço ainda não oferece o modelo de pastas. Atualize o Conversor no servidor.",
                     _ => $"O serviço respondeu {(int)response.StatusCode}: {ReadApiError(body)}"
                 });
@@ -355,7 +257,7 @@ public partial class MainPage : ContentPage
         }
         catch (HttpRequestException)
         {
-            SetStatus("Não foi possível alcançar o serviço. Verifique a URL e a rede.");
+            SetStatus("Não foi possível alcançar o serviço. Verifique a internet.");
         }
         catch (InvalidDataException)
         {
@@ -432,9 +334,9 @@ public partial class MainPage : ContentPage
             return;
         }
 
-        if (!HasConnectionSettings())
+        if (!CanSend())
         {
-            SetStatus("Informe e salve a URL e a chave antes de monitorar.");
+            SetStatus("Entre com um usuário que tenha o Conversor liberado para monitorar.");
             return;
         }
 
@@ -450,7 +352,7 @@ public partial class MainPage : ContentPage
         SaveWatchedFolders();
         StopMonitoring();
         RenderWatchedFolders();
-        if (_watchedFolders.Count > 0 && HasConnectionSettings())
+        if (_watchedFolders.Count > 0 && CanSend())
             StartMonitoring();
         else
             UpdateMonitorStatus();
@@ -462,7 +364,7 @@ public partial class MainPage : ContentPage
     {
         if (_isMonitoring)
             return;
-        if (!HasConnectionSettings())
+        if (!CanSend())
         {
             UpdateMonitorStatus();
             return;
@@ -653,19 +555,6 @@ public partial class MainPage : ContentPage
                 return;
             }
 
-            if (!TryGetEndpoint(out var endpoint, out var error))
-            {
-                SetStatus(error);
-                return;
-            }
-
-            var apiKey = ApiKeyEntry.Text?.Trim();
-            if (string.IsNullOrWhiteSpace(apiKey))
-            {
-                SetStatus("Informe a chave de acesso para continuar monitorando.");
-                return;
-            }
-
             SetStatus($"Enviando {fileInfo.Name}...");
             SetBusy(true);
             await using var fileStream = new FileStream(
@@ -683,21 +572,14 @@ public partial class MainPage : ContentPage
                 fileInfo.Name,
                 destinationGroup,
                 Convert.ToBase64String(memoryStream.ToArray()));
-            using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
-            {
-                Content = JsonContent.Create(payload)
-            };
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-
-            using var response = await client.SendAsync(request, cancellationToken);
+            using var response = await ServicoConversor.EnviarArquivoAsync(() => JsonContent.Create(payload), cancellationToken);
             var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 var statusCode = (int)response.StatusCode;
                 // 413/422: o problema é o próprio arquivo (corrompido, formato inválido, grande demais).
                 // Reenviar o mesmo conteúdo a cada minuto não adianta: só tenta de novo quando ele mudar.
-                // 401, 409, 503 e 5xx são do serviço ou da chave e continuam sendo tentados.
+                // 401, 403, 409, 503 e 5xx são do serviço ou do login e continuam sendo tentados.
                 var permanent = statusCode is 413 or 422;
                 if (permanent)
                 {
@@ -737,7 +619,7 @@ public partial class MainPage : ContentPage
         }
         catch (HttpRequestException)
         {
-            SetStatus("Não foi possível conectar ao serviço. Verifique a URL e a rede.");
+            SetStatus("Não foi possível conectar ao serviço. Verifique a internet.");
             CountError(path, fingerprint, "sem conexão com o serviço");
         }
         catch (IOException)
@@ -873,10 +755,7 @@ public partial class MainPage : ContentPage
     }
 
     // Sem login com o Conversor liberado pela API Central, nada é monitorado nem enviado.
-    private bool HasConnectionSettings() =>
-        Sessao.Atual.Liberado
-        && !string.IsNullOrWhiteSpace(ApiUrlEntry.Text)
-        && !string.IsNullOrWhiteSpace(ApiKeyEntry.Text);
+    private static bool CanSend() => Sessao.Atual.Liberado;
 
     private void UpdateMonitorStatus()
     {
@@ -915,49 +794,12 @@ public partial class MainPage : ContentPage
         MainThread.BeginInvokeOnMainThread(() => StatusLabel.Text = message);
     }
 
-    private void SetConnectionStatus(string message, Color color) =>
-        MainThread.BeginInvokeOnMainThread(() =>
-        {
-            ConnectionStatusLabel.Text = message;
-            ConnectionStatusLabel.TextColor = color;
-        });
-
     private void SetBusy(bool busy) =>
         MainThread.BeginInvokeOnMainThread(() =>
         {
             BusyIndicator.IsVisible = busy;
             BusyIndicator.IsRunning = busy;
         });
-
-    private static string BaseUrlFromEndpoint(string endpoint) =>
-        endpoint.EndsWith("/ingest", StringComparison.OrdinalIgnoreCase)
-            ? endpoint[..^"/ingest".Length]
-            : endpoint.TrimEnd('/');
-
-    private bool TryGetEndpoint(out string endpoint, out string error)
-    {
-        endpoint = string.Empty;
-        error = string.Empty;
-        var value = ApiUrlEntry.Text?.Trim().TrimEnd('/');
-        if (string.IsNullOrWhiteSpace(value)
-            || !Uri.TryCreate(value, UriKind.Absolute, out var uri)
-            || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
-        {
-            error = "Informe uma URL HTTP ou HTTPS válida para o serviço.";
-            return false;
-        }
-
-        if (uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback)
-        {
-            error = "Use HTTPS para enviar a chave de acesso a um serviço remoto.";
-            return false;
-        }
-
-        endpoint = value.EndsWith("/ingest", StringComparison.OrdinalIgnoreCase)
-            ? value
-            : $"{value}/ingest";
-        return true;
-    }
 
     private static bool IsSupported(string path)
     {

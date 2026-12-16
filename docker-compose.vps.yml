@@ -1,20 +1,7 @@
-# So' na VPS: vai para /opt/gp7-conversor/docker-compose.override.yml, que o
-# 'docker compose up' le sozinho. Liga a API a' rede do banco (infra/gp7-db).
+# So' na VPS: vai para /opt/gp7-conversor/docker-compose.override.yml, que o 'docker compose up' le sozinho.
 #
-# Banco: gp7, usuario gp7_conversor (senha em /opt/gp7-db/secrets/gp7_conversor_password),
-# schema proprio 'conversor' (search_path do usuario) - nao mistura com public.t_* dos bots.
-#   DB_URI=postgresql+psycopg2://gp7_conversor:<senha>@gp7-postgres:5432/gp7
+# Desde 16/12/2026 o servico nao conecta no banco: converte e entrega as linhas a' API Central, que grava
+# (CONVERSOR_DATABASE_URL e CONVERSOR_LEITORES no .env da API). Por isso nao entra mais na rede gp7_db_net
+# nem recebe credencial do banco. Este arquivo continua existindo para substituir o override antigo.
 services:
-  conversor-api:
-    environment:
-      # Quem pode LER as tabelas t_* do schema conversor: a API e os bots (membros de gp7_dados).
-      # O proprio conversor da o GRANT (e' o dono do schema); as tabelas de controle ficam fechadas.
-      CONVERSOR_LEITORES: gp7_dados
-    networks:
-      - default      # o proxy (Caddy) chega por aqui
-      - gp7_db
-
-networks:
-  gp7_db:
-    external: true
-    name: gp7_db_net
+  conversor-api: {}

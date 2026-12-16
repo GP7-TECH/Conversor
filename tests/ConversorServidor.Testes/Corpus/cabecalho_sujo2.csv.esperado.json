@@ -1,0 +1,163 @@
+{
+ "arquivo": "cabecalho_sujo2.csv",
+ "erro": null,
+ "colunas": [
+  "codigo",
+  "codigo_duplicated_0",
+  "coluna_sem_nome_2",
+  "valor_r",
+  "valor_r_2",
+  "codigo_duplicated_1",
+  "_duplicated_0",
+  "coluna_sem_nome_7"
+ ],
+ "linhas": 6,
+ "decisoes": {
+  "codigo": {
+   "tipo": "INTEGER",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "BR"
+  },
+  "codigo_duplicated_0": {
+   "tipo": "INTEGER",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "BR"
+  },
+  "coluna_sem_nome_2": {
+   "tipo": "INTEGER",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "BR"
+  },
+  "valor_r": {
+   "tipo": "NUMERIC",
+   "precisao": 4,
+   "escala": 2,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "BR"
+  },
+  "valor_r_2": {
+   "tipo": "INTEGER",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "BR"
+  },
+  "codigo_duplicated_1": {
+   "tipo": "INTEGER",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "BR"
+  },
+  "_duplicated_0": {
+   "tipo": "INTEGER",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "BR"
+  },
+  "coluna_sem_nome_7": {
+   "tipo": "INTEGER",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "BR"
+  }
+ },
+ "valores": {
+  "codigo": [
+   "1",
+   null,
+   "7",
+   "9",
+   null,
+   "16"
+  ],
+  "codigo_duplicated_0": [
+   "2",
+   null,
+   "8",
+   "10",
+   null,
+   "17"
+  ],
+  "coluna_sem_nome_2": [
+   "3",
+   null,
+   null,
+   "11",
+   null,
+   "18"
+  ],
+  "valor_r": [
+   "4.5",
+   null,
+   null,
+   "12",
+   null,
+   "19.25"
+  ],
+  "valor_r_2": [
+   "5",
+   null,
+   null,
+   "13",
+   null,
+   "20"
+  ],
+  "codigo_duplicated_1": [
+   "6",
+   null,
+   null,
+   "14",
+   null,
+   "21"
+  ],
+  "_duplicated_0": [
+   "7",
+   null,
+   null,
+   "15",
+   null,
+   "22"
+  ],
+  "coluna_sem_nome_7": [
+   "8",
+   null,
+   null,
+   "16",
+   null,
+   "23"
+  ]
+ },
+ "anomalias": {},
+ "estrutura": {
+  "colunas_vazias": [],
+  "lixo": 0,
+  "vazias": 0,
+  "truncado": false
+ },
+ "veredito": "STRICT_OK"
+}

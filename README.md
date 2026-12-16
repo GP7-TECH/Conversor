@@ -1,91 +1,109 @@
 # Conversor GP7
 
-O conversor desktop para Windows está em `desktop/ConversorDesktop` e é feito
-com .NET MAUI. Ele solicita a URL da API e a chave de acesso, permite escolher
-pastas locais para monitorar e envia automaticamente arquivos CSV/Excel novos
-ou alterados como JSON autenticado com Bearer.
+Dois projetos, ambos em C#/.NET:
 
-## Serviço (API de gravação + painel de chaves)
+- `servidor/` — o serviço de conversão (ASP.NET Core). Recebe as planilhas do app em
+  `POST /ingest`, converte (encoding, delimitador, cabeçalho, tipos pt-BR) e entrega as linhas
+  prontas à **API Central**, que grava no Postgres em `t_<pasta>`. O serviço não tem banco, chave
+  nem lista de operações.
+- `desktop/ConversorDesktop` — o app Windows (.NET MAUI) que vigia as pastas e envia os arquivos.
 
-`control.py` sobe a API e o painel web. Para rodar:
+## Acesso: só o login
+
+O app envia tudo para `https://conversor.gp7distribuidora.io/ingest` com o **mesmo login** da
+API Central: `Authorization: Bearer <token de acesso>` e `X-Empresa-Id: <empresa escolhida>`.
+O serviço confere na API Central (`GET /empresas/{id}/conversor/permissao`) se o Conversor está
+liberado para aquele usuário naquela empresa (`permitido` e `acoes.usar`); a resposta positiva
+fica 1 minuto em cache. Com o mesmo token ele chama as rotas de gravação da API, que conferem a
+permissão de novo. Não há URL, chave nem painel a cadastrar.
+
+As chaves `gp7c_...` da versão 1.3 do app não valem mais: o serviço responde pedindo para
+atualizar o app.
+
+## Serviço
 
 ```powershell
-copy .env.example .env      # preencha DB_URI e CONVERSOR_ADMIN_TOKEN
-docker compose up -d --build
+docker compose up -d --build      # .env opcional: só CONVERSOR_API_CENTRAL_URL (padrão: produção)
 ```
 
-- Painel: `http://127.0.0.1:8020/painel` — entra com o `CONVERSOR_ADMIN_TOKEN`.
-  Mostra a **URL de gravação** e permite **criar e revogar chaves de acesso**.
-  Cada chave (`gp7c_...`) aparece uma única vez, na criação; o banco guarda só o
-  SHA-256 dela (tabela `tb_conversor_chaves`, criada sozinha no `DB_URI`).
-- Gravação: `POST /ingest` com `Authorization: Bearer <chave>`, JSON com
-  `nome_arquivo`, `pasta_destino` e `conteudo_base64`. O arquivo passa pelo
-  mesmo `IngestionEngine` do monitor de pastas: tabela `t_<pasta>`, mesmas regras
-  de tipagem, rastreio, metadados e idempotência.
-- `GET /verificar` confere a chave sem gravar (o app usa ao salvar a conexão).
-- `GET /modelo-pastas` (mesma chave) devolve um .zip com uma pasta por base lida pelo GP7
-  (`t_bees_force`, `t_loja_ideal`, `t_resumo_tasks`...), cada uma com `LEIA-ME.txt` e
-  `.MODELO - <arquivo>` com as colunas atuais da tabela (`modelo_pastas.py`). O botão
-  **Baixar pasta modelo** do app extrai na pasta escolhida; os modelos começam com "."
-  e o app não os envia.
-- `GET /tabelas` (mesma chave) lista as tabelas geradas (`tb_controle_arquivos`) com os
-  arquivos de cada uma; é a aba **Tabelas geradas** do app.
-- `/admin/*`, `/status`, `/anomalias` e `/rescan` exigem o token de administrador.
-- `CONVERSOR_PUBLIC_URL` define o endereço mostrado no painel (ex.:
-  `https://conversor.gp7distribuidora.io`). `CONVERSOR_API_KEY`, se definido,
-  continua aceito como chave fixa (legado).
+| Rota | Acesso | O que faz | Na API Central |
+| --- | --- | --- | --- |
+| `GET /health` | livre | saúde do serviço | — |
+| `GET /verificar` | login | confere o acesso sem gravar nada | `conversor/permissao` |
+| `POST /ingest` | login | `{nome_arquivo, pasta_destino, conteudo_base64}` → `t_<pasta>` | `conversor/gravacao/contexto`, `conversor/gravacoes` (ou `gravacoes/falha`) |
+| `GET /tabelas` | login | tabelas geradas e os arquivos de cada uma | `conversor/tabelas-geradas` |
+| `GET /modelo-pastas` | login | zip com uma pasta por base do GP7, `LEIA-ME.txt` e `.MODELO - <arquivo>` | `conversor/colunas` |
 
-Arquivos aceitos: CSV, XLSX, XLS, XLSM e XLSB, até 50 MB por envio.
+Fluxo de um envio: o serviço pede à API o **contexto** da pasta (tabela de destino, tipos já
+travados da tabela e o padrão global por nome de coluna), converte o arquivo com esses tipos e
+manda à API o JSON compactado (gzip) com as colunas, as linhas em formato COPY e as anomalias. Se o
+arquivo nem converte (ilegível, vazio), o serviço registra a falha na API.
+
+Arquivos aceitos: CSV, XLSX, XLSM, XLS e XLSB, até 50 MB por envio. Um arquivo por vez no serviço;
+quem chega espera a vez (até 5 minutos, depois 409). Na API, envios para a mesma tabela também
+esperam a vez (trava no banco).
+
+### Regras de gravação (API Central, `api/modulos/conversor/gravacao.py`)
+
+- Tabela de destino: `t_` + nome da pasta (minúsculo, não-letras viram `_`).
+- **Código da operação (UNB)**: procurado no nome do arquivo entre as operações cadastradas na API
+  (`app.empresa.unb`); não há lista fixa.
+- **Substituição**: com o código da operação no nome do arquivo, o arquivo novo substitui
+  tudo daquela operação; sem código, a tabela inteira; em `t_resumo_tasks` (lotes), só o arquivo
+  de mesmo nome. Lotes do mesmo mês (`2026-12a_817260`, `2026-12b_817260`) convivem. Os
+  registros trocados ficam como `SUBSTITUIDO` em `tb_controle_arquivos`.
+- O tipo de cada coluna fica fixo na tabela (`tb_metadados_colunas`); arquivos novos só alargam
+  (ex.: INTEGER → NUMERIC, VARCHAR maior). Valores que não cabem viram NULL e vão para
+  `tb_log_anomalias`.
+- A API grava com `CONVERSOR_DATABASE_URL` (o dono das tabelas: `gp7_conversor` na VPS, schema
+  `conversor`) e dá `GRANT SELECT` nas `t_*` aos papéis de `CONVERSOR_LEITORES` (`gp7_dados`).
+
+### Testes
+
+```powershell
+dotnet test tests\ConversorServidor.Testes
+```
+
+`tests/ConversorServidor.Testes/Corpus` tem arquivos de referência (CSV em vários encodings e
+delimitadores, cabeçalhos sujos, xlsx/xls/xlsb tipados, casos aleatórios) com o resultado
+esperado (`*.esperado.json`) gerado pela versão anterior em Python: o motor C# tem de dar
+exatamente o mesmo resultado (colunas, tipos, valores, anomalias). A gravação é testada na API
+(`api/tests/test_conversor_gravacao.py`).
 
 ### Publicar a URL (HTTPS)
 
-A porta do compose fica presa a `127.0.0.1`. Para gravar de outros computadores,
-o proxy `infra/gp7-proxy` já tem o bloco `conversor.gp7distribuidora.io`:
+A porta do compose fica presa a `127.0.0.1`. O proxy `infra/gp7-proxy` publica
+`conversor.gp7distribuidora.io` → `gp7-conversor-api:8000` (rede `gp7conversor_default`).
+Publicar: `publicar.bat` (ver `infra/publicar.ps1`). Antes, a API Central precisa estar publicada
+com as rotas de gravação e com `CONVERSOR_DATABASE_URL`/`CONVERSOR_LEITORES` no `.env` dela.
 
-1. Criar o registro A `conversor` → IP da VPS no DNS do domínio.
-2. Subir este projeto na VPS (`/opt/gp7-conversor`) com `docker compose up -d --build`
-   (cria a rede `gp7conversor_default`).
-3. Atualizar o proxy: `docker compose up -d` e `caddy reload` em `/opt/gp7-proxy`.
-
-## Fluxo de monitoramento
-
-```mermaid
-flowchart TD
-    A[Configurar URL e chave da API] --> B[Escolher pastas locais]
-    B --> C[App monitora pastas e subpastas]
-    C --> D{Arquivo CSV ou Excel novo/alterado?}
-    D -- Não --> C
-    D -- Sim --> E[Validar formato e limite de 50 MB]
-    E --> F[Enviar arquivo para POST /ingest com Bearer]
-    F --> G[Pipeline atual converte e normaliza]
-    G --> H[Gravar no PostgreSQL em t_pasta]
-    H --> I[Atualizar status no desktop]
-    I --> C
-```
-
-O app tem três abas: **Tabelas geradas**, **Logs** (histórico local, um arquivo por dia em
-`%LOCALAPPDATA%\...\logs`) e **Configuração**. Ele roda em segundo plano: fechar a janela só a
-esconde no ícone da bandeja (clique para abrir, botão direito → **Sair** para encerrar), e o
-instalador (`desktop\instalador\gerar_instalador.ps1`) o põe para iniciar com o Windows,
-escondido (`--segundo-plano`). Abrir o app de novo só mostra a janela da instância que já roda. As pastas
-selecionadas e o histórico de arquivos enviados são salvos no Windows; a cada
-minuto o app também verifica as pastas para recuperar eventos que o Windows
-possa não ter notificado. Arquivos já enviados só são reenviados se tamanho ou
-data de modificação mudar. O serviço API precisa estar acessível para que os
-envios sejam gravados; falhas ficam visíveis no status do aplicativo e são
-tentadas novamente na próxima verificação.
-
-## Executar o app desktop
-
-No Windows com o workload MAUI instalado:
+## App desktop
 
 ```powershell
 dotnet build desktop\ConversorDesktop\ConversorDesktop.csproj -f net11.0-windows10.0.19041.0
 dotnet run --project desktop\ConversorDesktop\ConversorDesktop.csproj -f net11.0-windows10.0.19041.0
 ```
 
-No app, cole a URL de gravação e a chave criadas no painel (a rota `/ingest` é
-acrescentada se omitida) e clique em **Salvar e testar conexão**; depois adicione
-as pastas. O botão **Abrir painel de chaves** abre o `/painel` do mesmo serviço. A chave é armazenada no
-cofre seguro do Windows; `DB_URI` nunca é solicitado nem enviado pelo cliente
-desktop. Use o botão de monitoramento para pausar ou retomar o envio.
+Entre com o usuário do GP7, escolha a empresa e adicione as pastas: não há mais nada a
+configurar. Endereços diferentes (teste local) ficam em **Configuração avançada**, na tela de
+login.
+
+```mermaid
+flowchart TD
+    A[Entrar com o login do GP7] --> B[Escolher pastas locais]
+    B --> C[App monitora pastas e subpastas]
+    C --> D{Arquivo CSV ou Excel novo/alterado?}
+    D -- Não --> C
+    D -- Sim --> E[Validar formato e limite de 50 MB]
+    E --> F[POST /ingest com o token do login + empresa]
+    F --> G[Serviço confere a permissão na API Central]
+    G --> H[Serviço converte; API Central grava em t_pasta]
+    H --> I[Atualizar status no desktop]
+    I --> C
+```
+
+O app roda em segundo plano: fechar a janela só a esconde no ícone da bandeja (botão direito →
+**Sair** para encerrar), e o instalador (`desktop\instalador\gerar_instalador.ps1`) o põe para
+iniciar com o Windows. A cada minuto o app também verifica as pastas para recuperar eventos que o
+Windows possa não ter notificado. Arquivos já enviados só são reenviados se tamanho ou data de
+modificação mudarem. Se o token de acesso vencer no meio de um envio, o app renova e tenta de novo.

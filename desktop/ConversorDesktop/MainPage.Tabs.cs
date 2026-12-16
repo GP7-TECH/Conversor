@@ -1,6 +1,6 @@
 using System.Globalization;
-using System.Net.Http.Headers;
 using System.Text.Json;
+using ConversorDesktop.Services;
 
 namespace ConversorDesktop;
 
@@ -72,15 +72,9 @@ public partial class MainPage
     {
         if (_loadingTables)
             return;
-        if (!TryGetEndpoint(out var endpoint, out var error))
+        if (!CanSend())
         {
-            TablesStatusLabel.Text = "Configure a URL e a chave na aba Configurações para ver as tabelas.";
-            return;
-        }
-        var apiKey = ApiKeyEntry.Text?.Trim();
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            TablesStatusLabel.Text = "Informe a chave de acesso na aba Configurações para ver as tabelas.";
+            TablesStatusLabel.Text = "Entre com um usuário que tenha o Conversor liberado para ver as tabelas.";
             return;
         }
 
@@ -89,16 +83,12 @@ public partial class MainPage
         TablesStatusLabel.Text = "Consultando o serviço...";
         try
         {
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-            using var request = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrlFromEndpoint(endpoint)}/tabelas");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            using var response = await client.SendAsync(request);
+            using var response = await ServicoConversor.GetAsync("/tabelas");
             var body = await response.Content.ReadAsStringAsync();
             if (!response.IsSuccessStatusCode)
             {
                 TablesStatusLabel.Text = (int)response.StatusCode switch
                 {
-                    401 => "O serviço recusou a chave (inválida ou revogada).",
                     404 => "Este serviço ainda não oferece a lista de tabelas. Atualize o Conversor no servidor.",
                     _ => $"O serviço respondeu {(int)response.StatusCode}: {ReadApiError(body)}"
                 };
@@ -119,7 +109,7 @@ public partial class MainPage
         }
         catch (HttpRequestException)
         {
-            TablesStatusLabel.Text = "Não foi possível alcançar o serviço. Verifique a URL e a rede.";
+            TablesStatusLabel.Text = "Não foi possível alcançar o serviço. Verifique a internet.";
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
         {

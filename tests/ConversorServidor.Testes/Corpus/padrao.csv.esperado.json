@@ -1,0 +1,173 @@
+{
+ "arquivo": "padrao.csv",
+ "erro": null,
+ "colunas": [
+  "a",
+  "b",
+  "c",
+  "d",
+  "e",
+  "f",
+  "g"
+ ],
+ "linhas": 10,
+ "decisoes": {
+  "a": {
+   "tipo": "BIGINT",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "BR"
+  },
+  "b": {
+   "tipo": "NUMERIC",
+   "precisao": 11,
+   "escala": 1,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "BR"
+  },
+  "c": {
+   "tipo": "VARCHAR",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": 300,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "UNKNOWN"
+  },
+  "d": {
+   "tipo": "TEXT",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "UNKNOWN"
+  },
+  "e": {
+   "tipo": "NUMERIC",
+   "precisao": 12,
+   "escala": 2,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "BR"
+  },
+  "f": {
+   "tipo": "NUMERIC",
+   "precisao": 9,
+   "escala": 2,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "BR"
+  },
+  "g": {
+   "tipo": "TEXT",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "UNKNOWN"
+  }
+ },
+ "valores": {
+  "a": [
+   "1",
+   "2",
+   "1",
+   "2",
+   "1",
+   "2",
+   "1",
+   "2",
+   "1",
+   "2"
+  ],
+  "b": [
+   "1.5",
+   "2",
+   "1.5",
+   "2",
+   "1.5",
+   "2",
+   "1.5",
+   "2",
+   "1.5",
+   "2"
+  ],
+  "c": [
+   "x",
+   "y",
+   "x",
+   "y",
+   "x",
+   "y",
+   "x",
+   "y",
+   "x",
+   "y"
+  ],
+  "d": [
+   "01/01/2026",
+   "02/01/2026 10:00:00",
+   "01/01/2026",
+   "02/01/2026 10:00:00",
+   "01/01/2026",
+   "02/01/2026 10:00:00",
+   "01/01/2026",
+   "02/01/2026 10:00:00",
+   "01/01/2026",
+   "02/01/2026 10:00:00"
+  ],
+  "e": [
+   "123",
+   "45",
+   "123",
+   "45",
+   "123",
+   "45",
+   "123",
+   "45",
+   "123",
+   "45"
+  ],
+  "f": [
+   "1.25",
+   "3",
+   "1.25",
+   "3",
+   "1.25",
+   "3",
+   "1.25",
+   "3",
+   "1.25",
+   "3"
+  ],
+  "g": [
+   "abc",
+   "defgh",
+   "abc",
+   "defgh",
+   "abc",
+   "defgh",
+   "abc",
+   "defgh",
+   "abc",
+   "defgh"
+  ]
+ },
+ "anomalias": {},
+ "estrutura": {
+  "colunas_vazias": [],
+  "lixo": 0,
+  "vazias": 0,
+  "truncado": false
+ },
+ "veredito": "STRICT_OK"
+}

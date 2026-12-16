@@ -245,45 +245,7 @@
                         <Label x:Name="AccountLabel" Style="{StaticResource StepText}" LineBreakMode="WordWrap" />
                         <Label x:Name="AccountApiLabel" Style="{StaticResource Muted}" FontSize="12" LineBreakMode="WordWrap" />
                         <Label Style="{StaticResource Muted}" FontSize="12"
-                               Text="Login, permissões e empresa vêm da API Central GP7. Para trocar de usuário ou de empresa, use Sair no topo da tela." />
-                    </VerticalStackLayout>
-                </Border>
-
-                <!-- Conexão de envio (transição: até o envio passar para a API Central) -->
-                <Border Style="{StaticResource Card}">
-                    <VerticalStackLayout Spacing="12">
-                        <Label Text="Conexão de envio" Style="{StaticResource CardTitle}" />
-                        <Label Style="{StaticResource Muted}"
-                               Text="Temporário: os arquivos ainda são gravados pelo serviço Conversor. Use a URL de gravação e uma chave de acesso criadas no painel do Conversor (endereço do serviço + /painel). Numa próxima versão o envio passa a usar só o seu login." />
-
-                        <Label Text="URL de gravação" Style="{StaticResource FieldLabel}" Margin="0,6,0,0" />
-                        <Entry x:Name="ApiUrlEntry"
-                                   Placeholder="https://conversor.gp7distribuidora.io/ingest"
-                                   BackgroundColor="{StaticResource SoftBg}" FontFamily="SoraRegular" FontSize="14"
-                                   TextColor="{StaticResource Ink}" PlaceholderColor="{StaticResource InkFaint}"
-                                   Keyboard="Url"
-                                   ClearButtonVisibility="WhileEditing" />
-
-                        <Label Text="Chave de acesso" Style="{StaticResource FieldLabel}" />
-                        <Entry x:Name="ApiKeyEntry"
-                                   Placeholder="gp7c_…  (cole a chave sem o prefixo Bearer)"
-                                   BackgroundColor="{StaticResource SoftBg}" FontFamily="SoraRegular" FontSize="14"
-                                   TextColor="{StaticResource Ink}" PlaceholderColor="{StaticResource InkFaint}"
-                                   IsPassword="True"
-                                   ClearButtonVisibility="WhileEditing" />
-
-                        <FlexLayout Wrap="Wrap" JustifyContent="Start" AlignItems="Center" Margin="0,4,0,0">
-                            <Button x:Name="SaveSettingsButton"
-                                    Text="Salvar e testar conexão"
-                                    Style="{StaticResource BtnPrimary}"
-                                    Clicked="OnSaveSettingsClicked"
-                                    Margin="0,0,10,0" />
-                            <Button Text="Abrir painel de chaves"
-                                    Style="{StaticResource BtnSoft}"
-                                    Clicked="OnOpenPanelClicked" />
-                        </FlexLayout>
-                        <Label x:Name="ConnectionStatusLabel" Style="{StaticResource Muted}" FontSize="12"
-                               Text="A chave fica no cofre seguro do Windows e não aparece em logs." />
+                               Text="Login, permissões e empresa vêm da API Central GP7. Os arquivos são enviados com esse mesmo login: não há URL nem chave a configurar. Para trocar de usuário ou de empresa, use Sair no topo da tela." />
                     </VerticalStackLayout>
                 </Border>
 

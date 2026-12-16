@@ -19,8 +19,8 @@
 		<ApplicationId>br.com.gp7.conversordesktop</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>1.3</ApplicationDisplayVersion>
-		<ApplicationVersion>4</ApplicationVersion>
+		<ApplicationDisplayVersion>1.4</ApplicationDisplayVersion>
+		<ApplicationVersion>5</ApplicationVersion>
 		<!-- A versão mostrada no app e no instalador: a mesma do ApplicationDisplayVersion. -->
 		<Version>$(ApplicationDisplayVersion)</Version>
 

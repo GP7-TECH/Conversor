@@ -1,0 +1,164 @@
+[
+ {
+  "arquivo": "grande_cp1252.csv",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "texto.xlsx",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "utf8_virgula.csv",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "bom_tab.csv",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "pipe.csv",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "cabecalho_sujo.csv",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "cabecalho_sujo2.csv",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "latin1.csv",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "controle.csv",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "tipado.xlsx",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "fixo.csv",
+  "fixos": {
+   "valor": {
+    "tipo": "NUMERIC",
+    "precisao": 4,
+    "escala": 1
+   },
+   "pdv": {
+    "tipo": "SMALLINT"
+   },
+   "nome": {
+    "tipo": "VARCHAR",
+    "varchar_len": 20
+   },
+   "qtd": {
+    "tipo": "DATE"
+   }
+  },
+  "padrao": {
+   "novo": {
+    "tipo": "NUMERIC",
+    "precisao": 6,
+    "escala": 2
+   },
+   "qtd": {
+    "tipo": "INTEGER"
+   }
+  }
+ },
+ {
+  "arquivo": "padrao.csv",
+  "fixos": {},
+  "padrao": {
+   "a": {
+    "tipo": "BIGINT"
+   },
+   "b": {
+    "tipo": "INTEGER"
+   },
+   "c": {
+    "tipo": "VARCHAR",
+    "varchar_len": 300
+   },
+   "d": {
+    "tipo": "DATE"
+   },
+   "e": {
+    "tipo": "NUMERIC",
+    "precisao": 4,
+    "escala": 2
+   },
+   "f": {
+    "tipo": "NUMERIC",
+    "precisao": 8,
+    "escala": 1
+   },
+   "g": {
+    "tipo": "TEXT"
+   }
+  }
+ },
+ {
+  "arquivo": "so_total.csv",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "so_cabecalho.csv",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "fuzz_0.csv",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "fuzz_1.csv",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "fuzz_2.csv",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "fuzz_3.csv",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "fuzz_4.csv",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "fuzz_5.csv",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "tipado.xls",
+  "fixos": {},
+  "padrao": {}
+ },
+ {
+  "arquivo": "tipado.xlsb",
+  "fixos": {},
+  "padrao": {}
+ }
+]

@@ -1,0 +1,64 @@
+{
+ "arquivo": "latin1.csv",
+ "erro": null,
+ "colunas": [
+  "nome",
+  "cidade",
+  "qtd"
+ ],
+ "linhas": 3,
+ "decisoes": {
+  "nome": {
+   "tipo": "VARCHAR",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": 255,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "UNKNOWN"
+  },
+  "cidade": {
+   "tipo": "VARCHAR",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": 255,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "UNKNOWN"
+  },
+  "qtd": {
+   "tipo": "INTEGER",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "BR"
+  }
+ },
+ "valores": {
+  "nome": [
+   "João",
+   "Açaí",
+   "XY"
+  ],
+  "cidade": [
+   "São Paulo",
+   "Belém",
+   "Z"
+  ],
+  "qtd": [
+   "1",
+   "2",
+   "3"
+  ]
+ },
+ "anomalias": {},
+ "estrutura": {
+  "colunas_vazias": [],
+  "lixo": 0,
+  "vazias": 0,
+  "truncado": false
+ },
+ "veredito": "STRICT_OK"
+}

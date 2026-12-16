@@ -1,0 +1,338 @@
+{
+ "arquivo": "fixo.csv",
+ "erro": null,
+ "colunas": [
+  "valor",
+  "pdv",
+  "nome",
+  "novo",
+  "qtd"
+ ],
+ "linhas": 15,
+ "decisoes": {
+  "valor": {
+   "tipo": "NUMERIC",
+   "precisao": 4,
+   "escala": 1,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "CONFLICT"
+  },
+  "pdv": {
+   "tipo": "SMALLINT",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "UNKNOWN"
+  },
+  "nome": {
+   "tipo": "VARCHAR",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": 20,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "UNKNOWN"
+  },
+  "novo": {
+   "tipo": "NUMERIC",
+   "precisao": 12,
+   "escala": 2,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "BR"
+  },
+  "qtd": {
+   "tipo": "DATE",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "BR"
+  }
+ },
+ "valores": {
+  "valor": [
+   "82.5",
+   null,
+   "1.5",
+   "82.5",
+   null,
+   "1.5",
+   "82.5",
+   null,
+   "1.5",
+   "82.5",
+   null,
+   "1.5",
+   "82.5",
+   null,
+   "1.5"
+  ],
+  "pdv": [
+   "1",
+   null,
+   null,
+   "1",
+   null,
+   null,
+   "1",
+   null,
+   null,
+   "1",
+   null,
+   null,
+   "1",
+   null,
+   null
+  ],
+  "nome": [
+   "Bar Curto",
+   null,
+   "x",
+   "Bar Curto",
+   null,
+   "x",
+   "Bar Curto",
+   null,
+   "x",
+   "Bar Curto",
+   null,
+   "x",
+   "Bar Curto",
+   null,
+   "x"
+  ],
+  "novo": [
+   "6000",
+   "7000",
+   "8000",
+   "6000",
+   "7000",
+   "8000",
+   "6000",
+   "7000",
+   "8000",
+   "6000",
+   "7000",
+   "8000",
+   "6000",
+   "7000",
+   "8000"
+  ],
+  "qtd": [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ]
+ },
+ "anomalias": {
+  "valor": [
+   [
+    1,
+    "13134.5",
+    "fora da faixa do tipo fixo NUMERIC(4,1) da tabela"
+   ],
+   [
+    4,
+    "13134.5",
+    "fora da faixa do tipo fixo NUMERIC(4,1) da tabela"
+   ],
+   [
+    7,
+    "13134.5",
+    "fora da faixa do tipo fixo NUMERIC(4,1) da tabela"
+   ],
+   [
+    10,
+    "13134.5",
+    "fora da faixa do tipo fixo NUMERIC(4,1) da tabela"
+   ],
+   [
+    13,
+    "13134.5",
+    "fora da faixa do tipo fixo NUMERIC(4,1) da tabela"
+   ]
+  ],
+  "pdv": [
+   [
+    1,
+    "40000",
+    "não convertido para SMALLINT"
+   ],
+   [
+    2,
+    "abc",
+    "não convertido para SMALLINT"
+   ],
+   [
+    4,
+    "40000",
+    "não convertido para SMALLINT"
+   ],
+   [
+    5,
+    "abc",
+    "não convertido para SMALLINT"
+   ],
+   [
+    7,
+    "40000",
+    "não convertido para SMALLINT"
+   ],
+   [
+    8,
+    "abc",
+    "não convertido para SMALLINT"
+   ],
+   [
+    10,
+    "40000",
+    "não convertido para SMALLINT"
+   ],
+   [
+    11,
+    "abc",
+    "não convertido para SMALLINT"
+   ],
+   [
+    13,
+    "40000",
+    "não convertido para SMALLINT"
+   ],
+   [
+    14,
+    "abc",
+    "não convertido para SMALLINT"
+   ]
+  ],
+  "nome": [
+   [
+    1,
+    "Um Nome de Bar Extremamente Longo Que Nao Cabe",
+    "maior que a largura fixa VARCHAR(20) da tabela"
+   ],
+   [
+    4,
+    "Um Nome de Bar Extremamente Longo Que Nao Cabe",
+    "maior que a largura fixa VARCHAR(20) da tabela"
+   ],
+   [
+    7,
+    "Um Nome de Bar Extremamente Longo Que Nao Cabe",
+    "maior que a largura fixa VARCHAR(20) da tabela"
+   ],
+   [
+    10,
+    "Um Nome de Bar Extremamente Longo Que Nao Cabe",
+    "maior que a largura fixa VARCHAR(20) da tabela"
+   ],
+   [
+    13,
+    "Um Nome de Bar Extremamente Longo Que Nao Cabe",
+    "maior que a largura fixa VARCHAR(20) da tabela"
+   ]
+  ],
+  "qtd": [
+   [
+    0,
+    "1",
+    "não reconhecido como data"
+   ],
+   [
+    1,
+    "2",
+    "não reconhecido como data"
+   ],
+   [
+    2,
+    "99999",
+    "não reconhecido como data"
+   ],
+   [
+    3,
+    "1",
+    "não reconhecido como data"
+   ],
+   [
+    4,
+    "2",
+    "não reconhecido como data"
+   ],
+   [
+    5,
+    "99999",
+    "não reconhecido como data"
+   ],
+   [
+    6,
+    "1",
+    "não reconhecido como data"
+   ],
+   [
+    7,
+    "2",
+    "não reconhecido como data"
+   ],
+   [
+    8,
+    "99999",
+    "não reconhecido como data"
+   ],
+   [
+    9,
+    "1",
+    "não reconhecido como data"
+   ],
+   [
+    10,
+    "2",
+    "não reconhecido como data"
+   ],
+   [
+    11,
+    "99999",
+    "não reconhecido como data"
+   ],
+   [
+    12,
+    "1",
+    "não reconhecido como data"
+   ],
+   [
+    13,
+    "2",
+    "não reconhecido como data"
+   ],
+   [
+    14,
+    "99999",
+    "não reconhecido como data"
+   ]
+  ]
+ },
+ "estrutura": {
+  "colunas_vazias": [],
+  "lixo": 0,
+  "vazias": 0,
+  "truncado": false
+ },
+ "veredito": "BLOCK"
+}

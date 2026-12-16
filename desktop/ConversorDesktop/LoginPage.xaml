@@ -92,7 +92,7 @@
 
                 <Label x:Name="UserLabel" IsVisible="False" Style="{StaticResource Muted}" FontSize="12" />
 
-                <!-- Avançado: só para apontar a outra API (teste local). Não há chave nem banco a configurar. -->
+                <!-- Avançado: só para apontar a outra API ou outro serviço de gravação (teste local). Não há chave nem banco a configurar. -->
                 <VerticalStackLayout Spacing="8">
                     <Label x:Name="AdvancedToggle" Text="Configuração avançada" FontFamily="SoraSemiBold" FontSize="12"
                            TextColor="{StaticResource Blue600}">
@@ -104,6 +104,8 @@
                         <VerticalStackLayout Spacing="8">
                             <Label Text="Endereço da API Central" Style="{StaticResource FieldLabel}" />
                             <Entry x:Name="ApiCentralEntry" FontFamily="SoraRegular" Keyboard="Url" />
+                            <Label Text="Endereço do serviço de gravação (Conversor)" Style="{StaticResource FieldLabel}" />
+                            <Entry x:Name="ServicoEntry" FontFamily="SoraRegular" Keyboard="Url" />
                             <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
                                 <Button Text="Salvar e testar" Style="{StaticResource BtnSoft}" Clicked="OnSaveApiClicked" />
                                 <Button Grid.Column="1" Text="Voltar ao padrão" Style="{StaticResource BtnSoft}" Clicked="OnResetApiClicked" />

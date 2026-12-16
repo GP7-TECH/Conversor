@@ -166,3 +166,40 @@ Os números do painel vêm de `Services/Estatisticas.cs`, gravados nas preferên
 - A versão exibida era 1.0.0.1; agora é a do `.csproj` (`Services/Versao.cs`).
 
 **Verificado:** o app compila sem avisos e a tela de login abre e aparece corretamente. **Ainda não verificado:** as cinco abas com um usuário logado, porque isso precisa da API nova rodando (Docker local) e de um banco de teste.
+
+## Mudança de rumo (16/12/2026): serviço em C#, envio só com o login
+
+A pedido, o serviço deixou de ser Python e o envio passou a usar só o login, **sem** levar a gravação
+para dentro da API Central (D2 fica superada):
+
+- `control.py`, `conversor_db.py`, `chaves.py`, `modelo_pastas.py`, `livefolder/`, o painel de chaves e
+  os testes Python foram removidos. No lugar, `conversor/servidor` (ASP.NET Core, .NET 10) com o mesmo
+  contrato: `/ingest`, `/verificar`, `/tabelas`, `/modelo-pastas`, `/status`, `/anomalias`, `/health`.
+  Saíram `/painel`, `/admin/*`, `/rescan` e o monitor de pasta no servidor (`conversor-pasta`).
+- O motor foi portado com o mesmo comportamento: os testes comparam o resultado C# com o que o Python
+  gerava num corpus de referência (`tests/ConversorServidor.Testes/Corpus`), e um teste ponta a ponta
+  gravou o mesmo cenário (substituição por UNB, lotes, tabela inteira, evolução de tipos, erros) pelos
+  dois serviços em bancos separados, com esquema, dados, controle, anomalias e GRANTs idênticos.
+- Acesso: `Authorization: Bearer <token da API Central>` + `X-Empresa-Id`; o serviço confere em
+  `GET /empresas/{id}/conversor/permissao` (`permitido` e `acoes.usar`), com cache de 1 minuto.
+  A tabela `tb_conversor_chaves` não é mais usada (fica no banco, sem efeito).
+- App 1.4: a aba Configurações perdeu "Conexão de envio" (URL e chave); o endereço é fixo
+  (`https://conversor.gp7distribuidora.io`), com troca só em "Configuração avançada" no login.
+  O app 1.3 deixa de gravar assim que o serviço novo for publicado, até ser atualizado.
+
+### Ajuste (16/12/2026): o serviço não conecta no banco
+
+Pedido seguinte: o serviço do Conversor usa só a API, sem conexão com o banco e sem lista fixa de UNB.
+
+- O serviço C# (`conversor/servidor`) só converte. A gravação passou para a API Central
+  (`api/modulos/conversor/gravacao.py`), em rotas novas de `/empresas/{id}/conversor`:
+  `gravacao/contexto`, `gravacoes`, `gravacoes/falha`, `tabelas-geradas` e `colunas`, todas com
+  `exigir(..., 'usar')`. O serviço chama com o mesmo token do usuário.
+- A API grava com uma conexão própria, `CONVERSOR_DATABASE_URL` (o dono das tabelas, `gp7_conversor`;
+  ALTER TABLE exige ser o dono), e dá `GRANT SELECT` aos papéis de `CONVERSOR_LEITORES`.
+- UNB: a API procura no nome do arquivo os códigos cadastrados em `app.empresa.unb`.
+  `UNB_CODIGOS_ARQUIVO`, `DB_URI`, `CONVERSOR_API_KEY` e `CONVERSOR_ADMIN_TOKEN` saíram do serviço;
+  `/status` e `/anomalias` também (o diagnóstico fica no banco/na API).
+- Conferido de ponta a ponta: API Central (código novo) num banco descartável, conta real, serviço C#
+  apontando para ela e o mesmo cenário de 53 envios do teste anterior. Esquema, dados, controle,
+  anomalias, metadados e GRANTs saíram idênticos aos do serviço Python.

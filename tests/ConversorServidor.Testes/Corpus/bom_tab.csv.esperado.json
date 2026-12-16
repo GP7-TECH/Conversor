@@ -1,0 +1,85 @@
+{
+ "arquivo": "bom_tab.csv",
+ "erro": null,
+ "colunas": [
+  "código",
+  "descrição"
+ ],
+ "linhas": 21,
+ "decisoes": {
+  "código": {
+   "tipo": "INTEGER",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": null,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "BR"
+  },
+  "descrição": {
+   "tipo": "VARCHAR",
+   "precisao": null,
+   "escala": null,
+   "varchar_len": 255,
+   "is_identificador": false,
+   "tipo_identificador": null,
+   "convencao": "UNKNOWN"
+  }
+ },
+ "valores": {
+  "código": [
+   "1",
+   "2",
+   "10",
+   "1",
+   "2",
+   "10",
+   "1",
+   "2",
+   "10",
+   "1",
+   "2",
+   "10",
+   "1",
+   "2",
+   "10",
+   "1",
+   "2",
+   "10",
+   "1",
+   "2",
+   "10"
+  ],
+  "descrição": [
+   "Pão",
+   "Café",
+   "Maçã",
+   "Pão",
+   "Café",
+   "Maçã",
+   "Pão",
+   "Café",
+   "Maçã",
+   "Pão",
+   "Café",
+   "Maçã",
+   "Pão",
+   "Café",
+   "Maçã",
+   "Pão",
+   "Café",
+   "Maçã",
+   "Pão",
+   "Café",
+   "Maçã"
+  ]
+ },
+ "anomalias": {},
+ "estrutura": {
+  "colunas_vazias": [],
+  "lixo": 0,
+  "vazias": 0,
+  "truncado": false
+ },
+ "veredito": "STRICT_OK"
+}
