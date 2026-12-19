@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ConversorServidor.Testes;
@@ -88,8 +89,31 @@ public class AutorizacaoTestes
     [Fact]
     public async Task Api_central_fora_do_ar_da_503()
     {
-        var (aut, _) = Montar(_ => throw new HttpRequestException("recusada"));
+        var (aut, api) = Montar(_ => throw new HttpRequestException("recusada"));
         Assert.Equal(503, (await aut.VerificarAsync(Pedido("Bearer t", "1"), default)).Status);
+        Assert.Equal(3, api.Pedidos.Count);   // tentou de novo antes de desistir
+    }
+
+    [Fact]
+    public async Task Queda_passageira_da_api_central_e_repetida()
+    {
+        var chamadas = 0;
+        var (aut, api) = Montar(_ => ++chamadas switch
+        {
+            1 => throw new HttpRequestException("reiniciando"),
+            2 => Json(HttpStatusCode.ServiceUnavailable, "{}"),
+            _ => Json(HttpStatusCode.OK, """{"permitido":true,"acoes":{"usar":true}}"""),
+        });
+        Assert.True((await aut.VerificarAsync(Pedido("Bearer t", "1"), default)).Ok);
+        Assert.Equal(3, api.Pedidos.Count);
+    }
+
+    [Fact]
+    public async Task Recusa_da_api_central_nao_e_repetida()
+    {
+        var (aut, api) = Montar(_ => Json(HttpStatusCode.Forbidden, "{}"));
+        Assert.Equal(403, (await aut.VerificarAsync(Pedido("Bearer t", "1"), default)).Status);
+        Assert.Single(api.Pedidos);
     }
 
     [Theory]
@@ -105,5 +129,36 @@ public class AutorizacaoTestes
         var r = await aut.VerificarAsync(Pedido(autorizacao, empresa), default);
         Assert.Equal(status, r.Status);
         Assert.Empty(api.Pedidos);
+    }
+}
+
+public class RespostaErroTestes
+{
+    private static async Task<HttpContext> Executar(int status)
+    {
+        var ctx = new DefaultHttpContext
+        {
+            RequestServices = new ServiceCollection()
+                .AddLogging().BuildServiceProvider(),
+        };
+        ctx.Response.Body = new MemoryStream();
+        await new RespostaErro(status, "API Central fora").ExecuteAsync(ctx);
+        return ctx;
+    }
+
+    [Fact]
+    public async Task Api_fora_do_ar_responde_503_com_retry_after()
+    {
+        var ctx = await Executar(503);
+        Assert.Equal(503, ctx.Response.StatusCode);
+        Assert.Equal(Retentativa.RetryAfterSegundos.ToString(), ctx.Response.Headers.RetryAfter.ToString());
+    }
+
+    [Fact]
+    public async Task Recusa_nao_leva_retry_after()
+    {
+        var ctx = await Executar(422);
+        Assert.Equal(422, ctx.Response.StatusCode);
+        Assert.Empty(ctx.Response.Headers.RetryAfter.ToString());
     }
 }

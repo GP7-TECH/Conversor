@@ -39,6 +39,12 @@ travados da tabela e o padrão global por nome de coluna), converte o arquivo co
 manda à API o JSON compactado (gzip) com as colunas, as linhas em formato COPY e as anomalias. Se o
 arquivo nem converte (ilegível, vazio), o serviço registra a falha na API.
 
+**API Central fora do ar**: o serviço tenta de novo por alguns segundos (3 tentativas, esperas de 1 s e
+3 s) em falta de conexão ou 502/503/504. Se a API continuar fora, responde **503 com `Retry-After: 10`**
+(nunca 500) e o app reenvia o arquivo sozinho. Reenviar é seguro: na API o mesmo arquivo substitui as
+próprias linhas e o próprio registro, numa transação. 4xx da API (login, permissão, arquivo recusado)
+não são repetidos.
+
 Arquivos aceitos: CSV, XLSX, XLSM, XLS e XLSB, até 50 MB por envio. Um arquivo por vez no serviço;
 quem chega espera a vez (até 5 minutos, depois 409). Na API, envios para a mesma tabela também
 esperam a vez (trava no banco).
@@ -107,3 +113,21 @@ O app roda em segundo plano: fechar a janela só a esconde no ícone da bandeja 
 iniciar com o Windows. A cada minuto o app também verifica as pastas para recuperar eventos que o
 Windows possa não ter notificado. Arquivos já enviados só são reenviados se tamanho ou data de
 modificação mudarem. Se o token de acesso vencer no meio de um envio, o app renova e tenta de novo.
+
+### Quando a API Central (ou o serviço) cai
+
+O app nunca fala com o banco e nunca desiste: espera a API voltar e continua.
+
+- **Envio**: sem conexão, tempo esgotado, 5xx, 408, 409 ou 429 deixam o arquivo **pendente**. A tela mostra
+  "API Central indisponível — aguardando para reenviar" (cabeçalho "Aguardando API", painel Início e ícone
+  da bandeja) e o app tenta de novo com espera crescente (2 s, 4 s, 8 s... até 60 s, respeitando o
+  `Retry-After`), sem limite de tentativas. Um único relógio vale para todos os pendentes: enquanto a
+  espera corre, nenhum outro arquivo gasta pedido. Quando a checagem da tela Início vê a API de volta, os
+  pendentes saem na hora.
+- **Recusas** continuam definitivas: 413/422 (o arquivo em si) só voltam quando o arquivo mudar; 401/403/404
+  voltam na varredura seguinte (1 minuto).
+- **Nada se perde ao fechar o app**: o que não foi gravado não entra no histórico local de enviados
+  (`conversor.processed_files`), e a varredura da abertura envia de novo.
+- **Login**: ao abrir com a sessão salva, entrar com usuário e senha ou escolher a empresa com a API fora,
+  o app mostra "API Central indisponível — aguardando..." e tenta de novo sozinho (mesma espera crescente),
+  em vez de parar num erro. Senha errada, usuário sem acesso etc. aparecem na hora, como antes.

@@ -29,7 +29,8 @@ public static class Pipeline
     }
 
     /// <param name="padrao">Padrão GLOBAL por nome de coluna (de outras tabelas): ponto de partida de coluna nova.</param>
-    /// <param name="fixos">Tipo já TRAVADO de cada coluna desta tabela: usado tal qual, sem reinferir nem alargar.</param>
+    /// <param name="fixos">Tipo já TRAVADO de cada coluna desta tabela: usado tal qual, sem reinferir. Só a
+    /// largura de identificador cresce, quando o arquivo traz valor maior (<see cref="AlargarTexto"/>).</param>
     public static ResultadoPipeline Processar(TabelaBruta t, IReadOnlyDictionary<string, DecisaoTipo>? padrao = null,
         IReadOnlyDictionary<string, DecisaoTipo>? fixos = null, Limiares? limiares = null)
     {
@@ -74,6 +75,8 @@ public static class Pipeline
                 : Inferencia.Combinar(padrao.GetValueOrDefault(nome), doArquivo);
             // A convenção (BR/ISO) é um fato DESTE arquivo: vale mesmo com o tipo travado.
             final.Convencao = doArquivo.Convencao;
+            if (fixo is not null)
+                AlargarTexto(final, naoVazios);
 
             var (tipados, anomalias) = Normalizacao.Normalizar(nome, valores, final, normalizados);
             foreach (var a in anomalias)
@@ -86,6 +89,28 @@ public static class Pipeline
         }
         resultado.Veredito = vereditos.Count == 0 ? Veredito.STRICT_OK : vereditos.Max();
         return resultado;
+    }
+
+    /// <summary>
+    /// Identificador travado (CPF/CNPJ/EAN) cresce até o maior valor do arquivo: VARCHAR(n) vira VARCHAR(maior)
+    /// e a API faz o ALTER, que não perde nada. Conta só os dígitos, que é o que vai gravado — ex.: coluna
+    /// travada como CPF (11) que passa a trazer CNPJ (14). Identificador não passa pela checagem de largura da
+    /// normalização, então sem isso o banco recusava o arquivo inteiro ("value too long for type character
+    /// varying(11)"). Texto comum travado segue a regra de sempre: valor maior que a coluna vira anomalia.
+    /// </summary>
+    public static void AlargarTexto(DecisaoTipo decisao, IReadOnlyList<string> naoVazios)
+    {
+        if (decisao.Tipo != TipoAlvo.VARCHAR || !decisao.Identificador || decisao.VarcharLen is not > 0 || naoVazios.Count == 0)
+            return;
+        var maior = naoVazios.Max(v =>
+        {
+            var digitos = Texto.SoDigitos(v);
+            return digitos.Length > 0 ? Texto.Tamanho(digitos) : Texto.Tamanho(v);
+        });
+        if (maior <= decisao.VarcharLen)
+            return;
+        decisao.Motivo = $"{decisao.Motivo} — alargada de VARCHAR({decisao.VarcharLen}) para VARCHAR({maior}): o arquivo trouxe valor maior";
+        decisao.VarcharLen = maior;
     }
 
     public static Veredito AvaliarColuna(int total, int ruins, Limiares limiares)

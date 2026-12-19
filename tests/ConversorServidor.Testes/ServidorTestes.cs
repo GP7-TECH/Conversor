@@ -45,6 +45,44 @@ public class ServidorTestes
         Assert.Equal("abc", anomalia.GetProperty("valor").GetString());
     }
 
+    [Fact]
+    public void Coluna_travada_como_cpf_alarga_quando_o_arquivo_traz_cnpj()
+    {
+        // t_digitais_cupons.documento estava VARCHAR(11) (CPF) e o arquivo de 19/12 trouxe CNPJ: o banco recusava tudo.
+        var csv = "documento;valor\n529.982.247-25;1\n11.222.333/0001-81;2\n";
+        var fixo = new DecisaoTipo { Tipo = TipoAlvo.VARCHAR, VarcharLen = 11, Identificador = true, TipoIdentificador = "CPF" };
+        var r = Pipeline.ProcessarArquivo("c.csv", Encoding.UTF8.GetBytes(csv),
+            fixos: new Dictionary<string, DecisaoTipo> { ["documento"] = fixo });
+        var corpo = Descompactar(Gravador.CorpoGravacao("c.csv", "digitais_cupons", r, 0));
+
+        var documento = corpo.GetProperty("colunas").EnumerateArray().First();
+        Assert.Equal("VARCHAR", documento.GetProperty("tipo").GetString());
+        Assert.Equal(14, documento.GetProperty("varchar_len").GetInt32());   // os dígitos do CNPJ, sem a pontuação
+        Assert.Empty(corpo.GetProperty("anomalias").EnumerateArray());
+        Assert.Equal(["52998224725\t1", "11222333000181\t2", ""], corpo.GetProperty("dados").GetString()!.Split('\n'));
+        Assert.Equal(11, fixo.VarcharLen);   // o travado recebido não é alterado: a cópia é que cresce
+    }
+
+    [Fact]
+    public void Identificador_travado_que_ja_cabe_fica_com_a_largura_da_tabela()
+    {
+        var csv = "documento;n\n529.982.247-25;1\n";
+        var r = Pipeline.ProcessarArquivo("c.csv", Encoding.UTF8.GetBytes(csv), fixos: new Dictionary<string, DecisaoTipo>
+            { ["documento"] = new() { Tipo = TipoAlvo.VARCHAR, VarcharLen = 14, Identificador = true, TipoIdentificador = "CNPJ" } });
+        Assert.Equal(14, r.Colunas[0].Decisao.VarcharLen);
+    }
+
+    [Fact]
+    public void Texto_comum_travado_continua_sem_alargar()
+    {
+        // Regra do motor de sempre (corpus fixo.csv): valor maior que a coluna vira anomalia, a largura não muda.
+        var csv = "nome;n\nBar;1\nMercearia do Bairro;2\n";
+        var r = Pipeline.ProcessarArquivo("t.csv", Encoding.UTF8.GetBytes(csv),
+            fixos: new Dictionary<string, DecisaoTipo> { ["nome"] = new() { Tipo = TipoAlvo.VARCHAR, VarcharLen = 5 } });
+        Assert.Equal(5, r.Colunas[0].Decisao.VarcharLen);
+        Assert.Contains(r.Anomalias, a => a.Coluna == "nome");
+    }
+
     [Theory]
     [InlineData(null, "\\N")]
     [InlineData(true, "t")]

@@ -11,6 +11,8 @@ public partial class LoginPage : ContentPage
     private static string? _avisoPendente;
     private bool _tentouRestaurar;
     private bool _ocupado;
+    // Espera pela API Central fora do ar (restaurar sessão, entrar): cancelada se o usuário trocar o endereço.
+    private CancellationTokenSource _espera = new();
 
     public LoginPage()
     {
@@ -37,6 +39,7 @@ public partial class LoginPage : ContentPage
         if (_avisoPendente is { } aviso)
         {
             _avisoPendente = null;
+            CancelarEspera();
             if (Sessao.Usuario is not null && Sessao.Permissao is { Permitido: false } perm)
                 MostrarBloqueio(perm, aviso);
             else
@@ -56,7 +59,12 @@ public partial class LoginPage : ContentPage
         LoadingLabel.Text = "Conectando à API Central...";
         try
         {
-            var estado = await Sessao.RestaurarAsync();
+            // API Central fora do ar (ex.: o Windows acabou de ligar, sem rede): não cai na tela de login.
+            // Fica aguardando e reconecta sozinho com a sessão salva assim que a API voltar.
+            var estado = await Reenvio.AteConseguirAsync(() => Sessao.RestaurarAsync(),
+                atraso => LoadingLabel.Text = "API Central indisponível — aguardando para reconectar. "
+                                              + $"Nova tentativa em {Segundos(atraso)} s.",
+                _espera.Token);
             if (estado is null)
             {
                 MostrarLogin(null);
@@ -71,6 +79,10 @@ public partial class LoginPage : ContentPage
                 ? "Sem conexão com a API Central. Verifique a internet e entre novamente."
                 : e.Message);
             PedirAtencaoSeEscondido("O Conversor não conseguiu confirmar seu acesso. Abra o app para entrar.");
+        }
+        catch (OperationCanceledException)
+        {
+            // Espera cancelada (troca de endereço da API ou volta ao login): quem cancelou já mudou a tela.
         }
     }
 
@@ -113,13 +125,21 @@ public partial class LoginPage : ContentPage
         {
             try
             {
-                var estado = await Sessao.EntrarAsync(login, senha);
+                // Sem conexão ou API fora (502/503/504): avisa e tenta de novo sozinho, em vez de parar num erro.
+                var estado = await Reenvio.AteConseguirAsync(() => Sessao.EntrarAsync(login, senha),
+                    atraso => MostrarErro("API Central indisponível — aguardando para entrar. "
+                                          + $"Nova tentativa em {Segundos(atraso)} s."),
+                    _espera.Token);
                 PasswordEntry.Text = "";
+                LoginErrorLabel.IsVisible = false;
                 await TratarAsync(estado);
             }
             catch (ApiException ex)
             {
                 MostrarErro(ex.Status == 401 ? "Usuário ou senha incorretos." : ex.Message);
+            }
+            catch (OperationCanceledException)
+            {
             }
         });
     }
@@ -132,11 +152,17 @@ public partial class LoginPage : ContentPage
         LoadingLabel.Text = "Conferindo seu acesso ao Conversor...";
         try
         {
-            await TratarAsync(await Sessao.EscolherEmpresaAsync(empresa));
+            await TratarAsync(await Reenvio.AteConseguirAsync(() => Sessao.EscolherEmpresaAsync(empresa),
+                atraso => LoadingLabel.Text = "API Central indisponível — aguardando para conferir seu acesso. "
+                                              + $"Nova tentativa em {Segundos(atraso)} s.",
+                _espera.Token));
         }
         catch (ApiException ex)
         {
             MostrarLogin(ex.Message);
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 
@@ -217,6 +243,7 @@ public partial class LoginPage : ContentPage
 
     private async Task TrocarApiAsync(string url)
     {
+        CancelarEspera();
         if (!string.Equals(url.TrimEnd('/'), Sessao.Api.BaseUrl, StringComparison.OrdinalIgnoreCase) && Sessao.Usuario is not null)
             await Sessao.SairAsync();     // o token de uma API não vale na outra
         Sessao.Api.BaseUrl = url;
@@ -230,6 +257,14 @@ public partial class LoginPage : ContentPage
         if (!LoginPanel.IsVisible)
             MostrarLogin(null);
     }
+
+    private void CancelarEspera()
+    {
+        _espera.Cancel();
+        _espera = new CancellationTokenSource();
+    }
+
+    private static string Segundos(TimeSpan atraso) => Math.Ceiling(atraso.TotalSeconds).ToString("0");
 
     // ------------------------------------------------------------------ painéis
 

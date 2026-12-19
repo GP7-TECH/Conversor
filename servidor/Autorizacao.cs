@@ -53,9 +53,13 @@ public sealed class Autorizacao(Configuracao config, IHttpClientFactory http, IL
         HttpResponseMessage resposta;
         try
         {
-            using var pedido = new HttpRequestMessage(HttpMethod.Get, $"{config.ApiCentralUrl}/empresas/{empresa}/conversor/permissao");
-            pedido.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            resposta = await http.CreateClient(Gravador.ClienteConsulta).SendAsync(pedido, ct);
+            HttpRequestMessage Pedido()
+            {
+                var pedido = new HttpRequestMessage(HttpMethod.Get, $"{config.ApiCentralUrl}/empresas/{empresa}/conversor/permissao");
+                pedido.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                return pedido;
+            }
+            resposta = await Retentativa.EnviarAsync(http.CreateClient(Gravador.ClienteConsulta), Pedido, log, ct);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {

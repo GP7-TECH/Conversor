@@ -58,13 +58,18 @@ public sealed class Gravador(Configuracao config, IHttpClientFactory http, ILogg
         if (r.Estrutura.ExportacaoCortada)
             log.LogWarning("{Arquivo}: o próprio arquivo avisa que a exportação passou do limite da origem e veio INCOMPLETA.", nomeArquivo);
 
-        using var pedido = Pedido(HttpMethod.Post, acesso, "/gravacoes");
-        pedido.Content = new ByteArrayContent(CorpoGravacao(nomeArquivo, pasta, r, relogio.Elapsed.TotalSeconds));
-        pedido.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-        pedido.Content.Headers.ContentEncoding.Add("gzip");
+        var corpo = CorpoGravacao(nomeArquivo, pasta, r, relogio.Elapsed.TotalSeconds);
+        HttpRequestMessage PedidoGravacao()
+        {
+            var pedido = Pedido(HttpMethod.Post, acesso, "/gravacoes");
+            pedido.Content = new ByteArrayContent(corpo);
+            pedido.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            pedido.Content.Headers.ContentEncoding.Add("gzip");
+            return pedido;
+        }
         try
         {
-            using var doc = await EnviarAsync(pedido, ClienteGravacao, ct);
+            using var doc = await EnviarAsync(PedidoGravacao, ClienteGravacao, ct);
             var raiz = doc.RootElement;
             var linhas = raiz.GetProperty("linhas_processadas").GetInt32();
             log.LogInformation("SUCESSO: {Arquivo} | {Linhas} linhas | {Veredito} | {Segundos:F2}s", nomeArquivo, linhas,
@@ -81,8 +86,7 @@ public sealed class Gravador(Configuracao config, IHttpClientFactory http, ILogg
 
     public async Task<byte[]> TabelasGeradasAsync(Acesso acesso, CancellationToken ct)
     {
-        using var pedido = Pedido(HttpMethod.Get, acesso, "/tabelas-geradas");
-        using var doc = await EnviarAsync(pedido, ClienteConsulta, ct);
+        using var doc = await EnviarAsync(() => Pedido(HttpMethod.Get, acesso, "/tabelas-geradas"), ClienteConsulta, ct);
         return JsonSerializer.SerializeToUtf8Bytes(doc.RootElement);
     }
 
@@ -90,8 +94,7 @@ public sealed class Gravador(Configuracao config, IHttpClientFactory http, ILogg
         IEnumerable<string> tabelas, CancellationToken ct)
     {
         var consulta = string.Join("&", tabelas.Select(t => "tabela=" + Uri.EscapeDataString(t)));
-        using var pedido = Pedido(HttpMethod.Get, acesso, "/colunas?" + consulta);
-        using var doc = await EnviarAsync(pedido, ClienteConsulta, ct);
+        using var doc = await EnviarAsync(() => Pedido(HttpMethod.Get, acesso, "/colunas?" + consulta), ClienteConsulta, ct);
         var saida = new Dictionary<string, List<(string, string)>>();
         foreach (var tabela in doc.RootElement.GetProperty("colunas").EnumerateObject())
             saida[tabela.Name] = tabela.Value.EnumerateArray()
@@ -104,8 +107,8 @@ public sealed class Gravador(Configuracao config, IHttpClientFactory http, ILogg
 
     private async Task<Contexto> ContextoAsync(Acesso acesso, string pasta, CancellationToken ct)
     {
-        using var pedido = Pedido(HttpMethod.Get, acesso, "/gravacao/contexto?pasta=" + Uri.EscapeDataString(pasta));
-        using var doc = await EnviarAsync(pedido, ClienteConsulta, ct);
+        using var doc = await EnviarAsync(() => Pedido(HttpMethod.Get, acesso, "/gravacao/contexto?pasta=" + Uri.EscapeDataString(pasta)),
+            ClienteConsulta, ct);
         var raiz = doc.RootElement;
         return new Contexto(raiz.GetProperty("tabela").GetString()!,
             Decisoes(raiz.GetProperty("fixos"), "tipo fixo da tabela"),
@@ -116,12 +119,17 @@ public sealed class Gravador(Configuracao config, IHttpClientFactory http, ILogg
     {
         try
         {
-            using var pedido = Pedido(HttpMethod.Post, acesso, "/gravacoes/falha");
-            pedido.Content = JsonContent(new Dictionary<string, string>
+            var corpo = new Dictionary<string, string>
             {
                 ["nome_arquivo"] = nomeArquivo, ["pasta"] = pasta, ["erro"] = erro.Length > 4000 ? erro[..4000] : erro,
-            });
-            using var _ = await EnviarAsync(pedido, ClienteConsulta, ct);
+            };
+            HttpRequestMessage PedidoFalha()
+            {
+                var pedido = Pedido(HttpMethod.Post, acesso, "/gravacoes/falha");
+                pedido.Content = JsonContent(corpo);
+                return pedido;
+            }
+            using var _ = await EnviarAsync(PedidoFalha, ClienteConsulta, ct);
         }
         catch (Exception e) when (e is ErroApiCentral or ArquivoRecusadoPelaApi)
         {
@@ -145,17 +153,28 @@ public sealed class Gravador(Configuracao config, IHttpClientFactory http, ILogg
 
     private sealed class ArquivoRecusadoPelaApi(string mensagem) : Exception(mensagem);
 
-    private async Task<JsonDocument> EnviarAsync(HttpRequestMessage pedido, string cliente, CancellationToken ct)
+    /// <summary>
+    /// Chama a API Central (com novas tentativas curtas em falha passageira, ver <see cref="Retentativa"/>).
+    /// API fora do ar vira <see cref="ErroApiCentral"/> 503: o app recebe Retry-After e reenvia o arquivo.
+    /// </summary>
+    private async Task<JsonDocument> EnviarAsync(Func<HttpRequestMessage> montar, string cliente, CancellationToken ct)
     {
         HttpResponseMessage resposta;
+        string? rota = null;
+        HttpRequestMessage Montar()
+        {
+            var pedido = montar();
+            rota = pedido.RequestUri?.AbsolutePath;
+            return pedido;
+        }
         try
         {
-            resposta = await http.CreateClient(cliente).SendAsync(pedido, ct);
+            resposta = await Retentativa.EnviarAsync(http.CreateClient(cliente), Montar, log, ct);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            log.LogWarning("API Central indisponível ({Rota}): {Erro}", pedido.RequestUri?.AbsolutePath, e.Message);
-            throw new ErroApiCentral(503, "Não foi possível falar com a API Central agora. Tente novamente.");
+            log.LogWarning("API Central indisponível ({Rota}): {Erro}", rota, e.Message);
+            throw new ErroApiCentral(503, "API Central indisponível no momento. O app vai reenviar o arquivo sozinho.");
         }
         using (resposta)
         {
@@ -175,7 +194,7 @@ public sealed class Gravador(Configuracao config, IHttpClientFactory http, ILogg
             var status = (int)resposta.StatusCode;
             if (resposta.StatusCode == HttpStatusCode.UnprocessableEntity)
                 throw new ArquivoRecusadoPelaApi(detalhe ?? "A API Central recusou o arquivo.");
-            log.LogWarning("API Central respondeu {Status} em {Rota}: {Detalhe}", status, pedido.RequestUri?.AbsolutePath, detalhe);
+            log.LogWarning("API Central respondeu {Status} em {Rota}: {Detalhe}", status, rota, detalhe);
             throw resposta.StatusCode switch
             {
                 HttpStatusCode.Unauthorized => new ErroApiCentral(401, detalhe ?? "Sessão expirada. Entre novamente."),

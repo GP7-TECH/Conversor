@@ -29,6 +29,8 @@ public partial class MainPage : ContentPage
     private readonly ConcurrentDictionary<string, byte> _uploadingFiles =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _uploadGate = new(1, 1);
+    // API Central ou serviço de conversão fora do ar: um relógio de espera único para todos os arquivos pendentes.
+    private readonly EsperaEnvio _espera = new();
     private readonly Dictionary<string, string> _processedFiles = new(StringComparer.OrdinalIgnoreCase);
     // Falhas já contadas no painel (caminho|impressão do arquivo): a nova tentativa do mesmo arquivo não conta de novo.
     private readonly HashSet<string> _countedErrors = new(StringComparer.OrdinalIgnoreCase);
@@ -513,7 +515,12 @@ public partial class MainPage : ContentPage
             {
                 try
                 {
-                    await UploadIfChangedAsync(path, cancellation.Token);
+                    // Fora do ar (API Central ou serviço): o arquivo fica pendente e é reenviado depois de uma
+                    // espera crescente (2 s, 4 s... até 60 s), sem desistir, até gravar, mudar ou o monitoramento
+                    // parar. Nada se perde se o app fechar: o que não foi gravado não entra em _processedFiles e a
+                    // varredura da abertura o envia de novo.
+                    while (await UploadIfChangedAsync(path, cancellation.Token))
+                        await _espera.AguardarAsync(cancellation.Token);
                 }
                 finally
                 {
@@ -535,25 +542,33 @@ public partial class MainPage : ContentPage
         }
     }
 
-    private async Task UploadIfChangedAsync(string path, CancellationToken cancellationToken)
+    /// <summary>
+    /// Envia o arquivo se ele mudou. Devolve true quando o envio ficou PENDENTE porque a API Central ou o serviço
+    /// estão fora do ar (sem conexão, tempo esgotado, 5xx, ocupado): quem chamou espera e tenta de novo.
+    /// </summary>
+    private async Task<bool> UploadIfChangedAsync(string path, CancellationToken cancellationToken)
     {
         await _uploadGate.WaitAsync(cancellationToken);
         string? fingerprint = null;
         try
         {
             if (!Sessao.Atual.Liberado)
-                return;
+                return false;
 
             var fileInfo = new FileInfo(path);
             if (!fileInfo.Exists || fileInfo.Length == 0 || fileInfo.Length > MaxFileSize)
-                return;
+                return false;
 
             fingerprint = $"{fileInfo.Length}:{fileInfo.LastWriteTimeUtc.Ticks}";
             if (_processedFiles.TryGetValue(path, out var previousFingerprint)
                 && previousFingerprint == fingerprint)
             {
-                return;
+                return false;
             }
+
+            // Outro arquivo acabou de encontrar a API fora: espera a mesma vez, sem gastar um pedido.
+            if (_espera.EmEspera)
+                return true;
 
             SetStatus($"Enviando {fileInfo.Name}...");
             SetBusy(true);
@@ -562,7 +577,7 @@ public partial class MainPage : ContentPage
             using var memoryStream = new MemoryStream();
             await fileStream.CopyToAsync(memoryStream, cancellationToken);
             if (memoryStream.Length == 0 || memoryStream.Length > MaxFileSize)
-                return;
+                return false;
 
             var destinationGroup = Path.GetFileName(Path.GetDirectoryName(path));
             if (string.IsNullOrWhiteSpace(destinationGroup))
@@ -577,9 +592,23 @@ public partial class MainPage : ContentPage
             if (!response.IsSuccessStatusCode)
             {
                 var statusCode = (int)response.StatusCode;
+                var reason = ReadApiError(responseBody);
+                // 5xx, 408, 409 (outro arquivo gravando) e 429: passageiro. O arquivo fica pendente e volta
+                // sozinho com espera crescente (respeitando o Retry-After do serviço).
+                if (statusCode is 408 or 409 or 429 or >= 500)
+                {
+                    var unavailable = statusCode is 502 or 503 or 504;
+                    CountError(path, fingerprint, unavailable ? "API Central indisponível" : $"serviço ocupado ({statusCode})");
+                    WaitForApi(fileInfo.Name, unavailable
+                            ? "API Central indisponível — aguardando para reenviar"
+                            : $"O serviço respondeu {statusCode} ({reason}) — aguardando para reenviar",
+                        response.Headers.RetryAfter?.Delta);
+                    return true;
+                }
+
                 // 413/422: o problema é o próprio arquivo (corrompido, formato inválido, grande demais).
                 // Reenviar o mesmo conteúdo a cada minuto não adianta: só tenta de novo quando ele mudar.
-                // 401, 403, 409, 503 e 5xx são do serviço ou do login e continuam sendo tentados.
+                // 401, 403 e 404 são do login/permissão e são tentados de novo na varredura seguinte (1 minuto).
                 var permanent = statusCode is 413 or 422;
                 if (permanent)
                 {
@@ -587,11 +616,10 @@ public partial class MainPage : ContentPage
                     SaveProcessedFiles();
                 }
 
-                var reason = ReadApiError(responseBody);
                 SetStatus($"Falha ao gravar {fileInfo.Name} ({statusCode}): {reason}"
                     + (permanent ? " Será enviado de novo quando o arquivo for alterado." : " Nova tentativa em instantes."));
                 CountError(path, fingerprint, $"recusado pelo serviço ({statusCode})");
-                return;
+                return false;
             }
 
             using var document = JsonDocument.Parse(responseBody);
@@ -601,6 +629,11 @@ public partial class MainPage : ContentPage
             _processedFiles[path] = fingerprint;
             SaveProcessedFiles();
             _countedErrors.RemoveWhere(k => k.StartsWith(path + "|", StringComparison.OrdinalIgnoreCase));
+            if (_espera.RegistrarSucesso())
+            {
+                AddLog("Conexão restabelecida: enviando os arquivos que estavam pendentes.");
+                MainThread.BeginInvokeOnMainThread(UpdateMonitorStatus);
+            }
             Estatisticas.Atual.RegistrarGravado(fileInfo.Name, table, rowCount);
             SetStatus($"{fileInfo.Name}: {rowCount} linhas gravadas em {table}.");
             MainThread.BeginInvokeOnMainThread(() =>
@@ -608,19 +641,22 @@ public partial class MainPage : ContentPage
                 if (TablesTab.IsVisible)
                     _ = LoadTablesAsync();
             });
+            return false;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            SetStatus($"O envio de {Path.GetFileName(path)} excedeu o tempo limite; será tentado novamente.");
             CountError(path, fingerprint, "tempo limite do envio");
+            WaitForApi(Path.GetFileName(path), "O serviço não respondeu a tempo — aguardando para reenviar", null);
+            return true;
         }
         catch (OperationCanceledException)
         {
         }
         catch (HttpRequestException)
         {
-            SetStatus("Não foi possível conectar ao serviço. Verifique a internet.");
             CountError(path, fingerprint, "sem conexão com o serviço");
+            WaitForApi(Path.GetFileName(path), "Sem conexão com o serviço de conversão — aguardando para reenviar", null);
+            return true;
         }
         catch (IOException)
         {
@@ -642,6 +678,19 @@ public partial class MainPage : ContentPage
             SetBusy(false);
             _uploadGate.Release();
         }
+        return false;
+    }
+
+    /// <summary>Registra a falha passageira, agenda a próxima tentativa e mostra na tela que está aguardando.</summary>
+    private void WaitForApi(string fileName, string message, TimeSpan? retryAfter)
+    {
+        var first = _espera.Falhas == 0;
+        var delay = _espera.RegistrarFalha(retryAfter);
+        var pending = Math.Max(1, _uploadingFiles.Count);
+        SetStatus($"{message}: {fileName}" + (pending > 1 ? $" e mais {pending - 1} arquivo(s)" : "")
+                  + $". Nova tentativa em {Math.Ceiling(delay.TotalSeconds):0} s.");
+        if (first)
+            MainThread.BeginInvokeOnMainThread(UpdateMonitorStatus);
     }
 
     /// <summary>Conta a falha no painel Início uma vez por versão do arquivo (as novas tentativas não somam).</summary>
@@ -759,7 +808,16 @@ public partial class MainPage : ContentPage
 
     private void UpdateMonitorStatus()
     {
-        if (_isMonitoring)
+        if (_isMonitoring && _espera.Falhas > 0)
+        {
+            MonitorToggleButton.Text = "Parar monitoramento";
+            MonitorToggleButton.Background = StopBrush;
+            HeaderStatusLabel.Text = "Aguardando API";
+            HeaderStatusPill.BackgroundColor = Color.FromArgb("#F59E0B");
+            SetMonitorStatus("API Central indisponível — aguardando para reenviar. Os arquivos ficam pendentes e "
+                             + "são enviados assim que a conexão voltar.");
+        }
+        else if (_isMonitoring)
         {
             MonitorToggleButton.Text = "Parar monitoramento";
             MonitorToggleButton.Background = StopBrush;
@@ -777,7 +835,9 @@ public partial class MainPage : ContentPage
             SetMonitorStatus("Monitoramento pausado.");
         }
 #if WINDOWS
-        WinUI.TrayIcon.SetTooltip(_isMonitoring ? $"monitorando {_watchedFolders.Count} pasta(s)" : "pausado");
+        WinUI.TrayIcon.SetTooltip(!_isMonitoring ? "pausado"
+            : _espera.Falhas > 0 ? "aguardando a API Central"
+            : $"monitorando {_watchedFolders.Count} pasta(s)");
 #endif
         RenderHome();
     }

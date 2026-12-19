@@ -61,7 +61,8 @@ var autorizacao = app.Services.GetRequiredService<Autorizacao>();
 var gravando = new SemaphoreSlim(1, 1);
 log.LogInformation("Conversor pronto. Gravação pela API Central em {Api}.", config.ApiCentralUrl);
 
-static IResult Erro(int status, string detalhe) => Results.Json(new { detail = detalhe }, statusCode: status);
+// 503 = API Central fora do ar: vai com Retry-After para o app esperar e reenviar (nada foi gravado pela metade).
+static IResult Erro(int status, string detalhe) => new RespostaErro(status, detalhe);
 
 string? SemCaminhos(string? mensagem)
 {
@@ -189,6 +190,17 @@ app.MapGet("/modelo-pastas", async (HttpRequest req, CancellationToken ct) =>
 
 await app.RunAsync();
 return 0;
+
+/// <summary>{"detail": ...} com o status; em 503 também o cabeçalho Retry-After.</summary>
+internal sealed class RespostaErro(int status, string detalhe) : IResult
+{
+    public Task ExecuteAsync(HttpContext contexto)
+    {
+        if (status == StatusCodes.Status503ServiceUnavailable)
+            contexto.Response.Headers.RetryAfter = Retentativa.RetryAfterSegundos.ToString();
+        return Results.Json(new { detail = detalhe }, statusCode: status).ExecuteAsync(contexto);
+    }
+}
 
 internal sealed record PedidoIngest(
     [property: System.Text.Json.Serialization.JsonPropertyName("nome_arquivo")] string? NomeArquivo,

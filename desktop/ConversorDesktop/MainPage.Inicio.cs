@@ -38,9 +38,11 @@ public partial class MainPage
             : "Não conectado.";
         AccountApiLabel.Text = $"API Central: {sessao.Api.BaseUrl} · envio: {ServicoConversor.BaseUrl}/ingest · versão do app {Versao.Atual}";
 
-        HomeMonitorLabel.Text = _isMonitoring ? $"Monitorando {_watchedFolders.Count} pasta(s)" : "Monitoramento pausado";
-        HomeMonitorLabel.TextColor = _isMonitoring ? SuccessColor : WarnColor;
-        HomeMonitorPill.BackgroundColor = Color.FromArgb(_isMonitoring ? "#DCFCE7" : "#FEF3C7");
+        var aguardando = _isMonitoring && _espera.Falhas > 0;
+        HomeMonitorLabel.Text = aguardando ? "Aguardando a API Central para reenviar"
+            : _isMonitoring ? $"Monitorando {_watchedFolders.Count} pasta(s)" : "Monitoramento pausado";
+        HomeMonitorLabel.TextColor = _isMonitoring && !aguardando ? SuccessColor : WarnColor;
+        HomeMonitorPill.BackgroundColor = Color.FromArgb(_isMonitoring && !aguardando ? "#DCFCE7" : "#FEF3C7");
 
         var stats = Estatisticas.Atual;
         var hoje = stats.Hojes;
@@ -99,6 +101,8 @@ public partial class MainPage
             if (online != _apiOnline && _apiOnline is not null)
                 AddLog(online ? "Conexão com a API Central restabelecida." : "AVISO: a API Central não está respondendo.");
             _apiOnline = online;
+            if (online)
+                _espera.Acordar();    // a API voltou: os arquivos pendentes não esperam o fim da espera
             _apiCheckedAt = DateTime.Now;
         }
         finally

@@ -1,5 +1,6 @@
 # Conversor GP7 — serviço de gravação (C#/.NET): recebe as planilhas do app desktop em POST /ingest
-# e grava no Postgres. O .env NÃO entra na imagem: é injetado em runtime (env_file no docker-compose).
+# e entrega as linhas à API Central, que grava (o serviço não conecta no banco). O .env NÃO entra na imagem:
+# é injetado em runtime (env_file no docker-compose).
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY servidor/ConversorServidor.csproj servidor/
